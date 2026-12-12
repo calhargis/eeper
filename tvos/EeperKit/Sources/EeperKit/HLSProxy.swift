@@ -16,17 +16,17 @@ import Network
 /// read the requests (and the prefix) meant for the relay.
 public final class HLSProxy: @unchecked Sendable {
     private let client: EeperClient
-    private let onFailure: @Sendable () -> Void
+    private let onFailure: @Sendable (HLSProxy) -> Void
     private let queue = DispatchQueue(label: "eeper.hls-relay")
     private var listener: NWListener?
     private let lock = NSLock()
     private var boundPort: UInt16 = 0
     let secret: String
 
-    /// - Parameter onFailure: called (on a background queue) if the listener fails after it
-    ///   started, for example when the system takes back the socket of a suspended app. The
-    ///   relay is then dead: start a new one.
-    public init(client: EeperClient, secret: String = HLSProxy.makeSecret(), onFailure: @escaping @Sendable () -> Void = {}) {
+    /// - Parameter onFailure: called (on a background queue) with this relay if its listener
+    ///   fails after it started, for example when the system takes back the socket of a
+    ///   suspended app. The relay is then dead: start a new one.
+    public init(client: EeperClient, secret: String = HLSProxy.makeSecret(), onFailure: @escaping @Sendable (HLSProxy) -> Void = { _ in }) {
         self.client = client
         self.secret = secret
         self.onFailure = onFailure
@@ -88,8 +88,9 @@ public final class HLSProxy: @unchecked Sendable {
         boundPort = listener.port?.rawValue ?? 0
     }
 
-    /// Whether the relay still answers on its port. The system can take back the socket of a
-    /// suspended app without a state change, so the app checks this when it comes back.
+    /// Whether this relay still answers on its port. The system can take back the socket of
+    /// a suspended app without a state change, so the app checks this when it comes back. The
+    /// check uses the secret prefix, so another server that got the port does not pass it.
     public func isAnswering() async -> Bool {
         guard port != 0 else { return false }
         let configuration = URLSessionConfiguration.ephemeral
@@ -97,12 +98,19 @@ public final class HLSProxy: @unchecked Sendable {
         let session = URLSession(configuration: configuration)
         defer { session.finishTasksAndInvalidate() }
         do {
-            // The relay answers 404 to any path without its prefix, without calling eeper.
-            let (_, response) = try await session.data(from: URL(string: "http://127.0.0.1:\(port)/")!)
-            return (response as? HTTPURLResponse)?.statusCode == 404
+            let (_, response) = try await session.data(from: URL(string: "http://127.0.0.1:\(port)/\(secret)/ping")!)
+            return (response as? HTTPURLResponse)?.statusCode == 204
         } catch {
             return false
         }
+    }
+
+    /// For tests: what a failure of the running listener does.
+    func failListenerForTesting() {
+        lock.lock()
+        let current = listener
+        lock.unlock()
+        if let current { lost(current) }
     }
 
     /// The listener failed after it was ready.
@@ -112,7 +120,7 @@ public final class HLSProxy: @unchecked Sendable {
         if current { listener = nil }
         lock.unlock()
         failed.cancel()
-        if current { onFailure() }
+        if current { onFailure(self) }
     }
 
     public func stop() {
@@ -154,6 +162,11 @@ public final class HLSProxy: @unchecked Sendable {
     }
 
     private func handle(_ head: String, on connection: NWConnection) {
+        // The self-check from isAnswering(): answered here, never sent to eeper.
+        if head.hasPrefix("GET /\(secret)/ping HTTP/1.") {
+            respond(connection, status: 204, contentType: "text/plain", body: Data(), headOnly: false)
+            return
+        }
         guard let route = ProxyRoute(requestHead: head, secret: secret) else {
             respond(connection, status: 404, contentType: "text/plain", body: Data("Not found".utf8), headOnly: false)
             return
@@ -171,7 +184,7 @@ public final class HLSProxy: @unchecked Sendable {
     }
 
     private func respond(_ connection: NWConnection, status: Int, contentType: String, body: Data, headOnly: Bool) {
-        let reason = status == 200 ? "OK" : status == 404 ? "Not Found" : "Error"
+        let reason = status == 200 ? "OK" : status == 204 ? "No Content" : status == 404 ? "Not Found" : "Error"
         var head = "HTTP/1.1 \(status) \(reason)\r\n"
         head += "Content-Type: \(contentType)\r\n"
         head += "Content-Length: \(body.count)\r\n"

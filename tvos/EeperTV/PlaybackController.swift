@@ -8,9 +8,9 @@ import Foundation
 /// "Reconnecting" and is reloaded with a growing delay (2 s up to 30 s). The web app's
 /// LIVE badge once stayed on over a frozen picture; this is built so that cannot happen.
 ///
-/// A pause by the viewer (Siri Remote or picture-in-picture) shows "Paused" and is left
-/// alone. Any other pause (an audio interruption, the app going to the background) is
-/// handled like a stall, and coming back to the front always returns to the live picture.
+/// A pause by the viewer (Siri Remote or picture-in-picture), or by tvOS when the app goes to
+/// the background, shows "Paused" and is left alone. Any other pause (an audio interruption)
+/// is handled like a stall. Coming back to the front always returns to the live picture.
 @MainActor
 final class PlaybackController: ObservableObject {
     enum State: Equatable {
@@ -32,8 +32,9 @@ final class PlaybackController: ObservableObject {
     private var retryDelay: TimeInterval = 2
     private var retryTask: Task<Void, Never>?
     private var watchdog: Timer?
-    /// The viewer paused the player. Pauses by the system do not count.
-    private var viewerPaused = false
+    /// A pause to leave alone: the viewer's, or tvOS's for the background. Reloading in the
+    /// background would only be paused again.
+    private var deliberatePause = false
     private var rateObserver: NSObjectProtocol?
 
     init() {
@@ -88,17 +89,18 @@ final class PlaybackController: ObservableObject {
     private func load() {
         guard let url else { return }
         player.replaceCurrentItem(with: AVPlayerItem(url: url))
-        viewerPaused = false
+        deliberatePause = false
         player.play()
         loadedAt = Date()
         lastPosition = -1
     }
 
-    /// Only a pause asked for through the player (the viewer's Play/Pause) counts as the
-    /// viewer's. The reason is read with the current rate, so a late notice cannot leave a
-    /// stale pause behind after the player plays again.
+    /// A pause asked for through the player (the viewer's Play/Pause) or made for the
+    /// background is deliberate. The reason is read with the current rate, so a late notice
+    /// cannot leave a stale pause behind after the player plays again.
     private func rateChanged(_ reason: AVPlayer.RateDidChangeReason?) {
-        viewerPaused = player.rate == 0 && reason == .setRateCalled && player.currentItem != nil
+        deliberatePause = player.rate == 0 && player.currentItem != nil
+            && (reason == .setRateCalled || reason == .appBackgrounded)
     }
 
     private func startWatchdog() {
@@ -116,7 +118,7 @@ final class PlaybackController: ObservableObject {
             scheduleReload()
             return
         }
-        if viewerPaused {
+        if deliberatePause {
             state = .paused
             lastProgress = now
             return

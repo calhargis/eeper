@@ -111,8 +111,11 @@ final class AppModel: ObservableObject {
             await retry()
             return
         }
-        let relayAnswers = await proxy?.isAnswering() ?? false
-        if !relayAnswers { await restartRelay() }
+        // Restart only if the relay that was checked is still the current one: a restart
+        // from onFailure may have finished during the check. (Two nils count as the same.)
+        let checked = proxy
+        let answers = await checked?.isAnswering() ?? false
+        if !answers, proxy === checked { await restartRelay() }
         await refreshStatus()
     }
 
@@ -190,8 +193,12 @@ final class AppModel: ObservableObject {
     // MARK: relay
 
     private func makeRelay(_ client: EeperClient) -> HLSProxy {
-        HLSProxy(client: client) { [weak self] in
-            Task { @MainActor in await self?.restartRelay() }
+        HLSProxy(client: client) { [weak self] failed in
+            Task { @MainActor in
+                // A late report from a relay that was already replaced changes nothing.
+                guard let self, self.proxy === failed else { return }
+                await self.restartRelay()
+            }
         }
     }
 

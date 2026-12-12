@@ -1,6 +1,23 @@
 @testable import EeperKit
 import XCTest
 
+/// Collects values from any thread.
+private final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [ObjectIdentifier?] = []
+    func add(_ value: ObjectIdentifier?) {
+        lock.lock()
+        defer { lock.unlock() }
+        stored.append(value)
+    }
+
+    var values: [ObjectIdentifier?] {
+        lock.lock()
+        defer { lock.unlock() }
+        return stored
+    }
+}
+
 /// The relay end to end: a real loopback listener, a real HTTP client, a fake eeper.
 final class HLSProxyTests: XCTestCase {
     private var proxy: HLSProxy!
@@ -97,6 +114,34 @@ final class HLSProxyTests: XCTestCase {
             if code != .cannotConnectToHost { try await Task.sleep(for: .milliseconds(50)) }
         }
         XCTAssertEqual(code, .cannotConnectToHost, "the dropped relay still holds its port")
+    }
+
+    /// A failure of the running listener is reported once, with the relay, and frees the port.
+    /// A stop() is not a failure.
+    func testListenerFailureIsReportedOnce() async throws {
+        let reports = Counter()
+        let other = HLSProxy(client: StubServer.client(), secret: "s3cret") { failed in reports.add(ObjectIdentifier(failed)) }
+        try await other.start()
+        other.failListenerForTesting()
+        other.failListenerForTesting()
+        XCTAssertEqual(reports.values, [ObjectIdentifier(other)])
+        let answering = await other.isAnswering()
+        XCTAssertFalse(answering)
+
+        let stopped = HLSProxy(client: StubServer.client(), secret: "s3cret") { _ in reports.add(nil) }
+        try await stopped.start()
+        stopped.stop()
+        stopped.failListenerForTesting()
+        XCTAssertEqual(reports.values.count, 1, "stop() must not report a failure")
+    }
+
+    /// Only the relay that knows the secret passes the self-check.
+    func testSelfCheckNeedsTheSecret() async throws {
+        let (_, ping) = try await get("/s3cret/ping")
+        XCTAssertEqual(ping.statusCode, 204)
+        let (_, other) = try await get("/wrong/ping")
+        XCTAssertEqual(other.statusCode, 404)
+        XCTAssertTrue(StubServer.requests.isEmpty, "the self-check must not reach eeper")
     }
 
     func testIsAnsweringUntilStopped() async {
