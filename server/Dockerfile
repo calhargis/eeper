@@ -1,17 +1,35 @@
 # eeper api (FastAPI) — multi-stage, non-root, read-only-rootfs friendly.
 # Base pinned to a CRITICAL-clean digest; Renovate keeps it fresh.
 
-# ─── build ─────────────────────────────────────────────────────────────────
-FROM python:3.12-slim-bookworm@sha256:8a7e7cc04fd3e2bd787f7f24e22d5d119aa590d429b50c95dfe12b3abe52f48b AS build
+# ─── deps ──────────────────────────────────────────────────────────────────
+# Third-party dependencies only, in their own stage. This stage reads nothing but
+# pyproject.toml, so a code-only change reuses it from the build cache. Before this split,
+# every code change reinstalled every package: 6+ minutes of an update on a Pi 4.
+FROM python:3.12-slim-bookworm@sha256:8a7e7cc04fd3e2bd787f7f24e22d5d119aa590d429b50c95dfe12b3abe52f48b AS deps
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PIP_NO_CACHE_DIR=1 \
     PATH="/opt/venv/bin:$PATH"
 WORKDIR /src
 RUN python -m venv /opt/venv
-# Install the eeper package (runtime deps only) into the venv.
-COPY pyproject.toml README.md ./
+# Cache-bust for the dependency layer. Because this layer is cached, dependencies no longer
+# re-resolve on every code change, so a security release of a dependency (within the ranges
+# in pyproject.toml) arrives only when this layer rebuilds. Bump this date to force that.
+ARG PIP_DEPS_EPOCH=2026-12-11
+COPY pyproject.toml ./
+RUN echo "pip deps epoch ${PIP_DEPS_EPOCH}" \
+  && python -c "import tomllib; print('\n'.join(tomllib.load(open('pyproject.toml', 'rb'))['project']['dependencies']))" > requirements.txt \
+  && pip install -r requirements.txt
+
+# ─── build ─────────────────────────────────────────────────────────────────
+# The eeper package itself, on top of the cached dependencies. Its installed files are
+# staged on their own so the runtime image copies a few hundred KB instead of the venv.
+FROM deps AS build
+COPY README.md ./
 COPY eeper ./eeper
-RUN pip install .
+RUN pip install --no-deps . \
+  && mkdir /stage \
+  && cp -a /opt/venv/lib/python3.12/site-packages/eeper \
+           /opt/venv/lib/python3.12/site-packages/eeper-*.dist-info /stage/
 
 # ─── runtime ───────────────────────────────────────────────────────────────
 FROM python:3.12-slim-bookworm@sha256:8a7e7cc04fd3e2bd787f7f24e22d5d119aa590d429b50c95dfe12b3abe52f48b AS runtime
@@ -36,7 +54,10 @@ RUN echo "apt security epoch ${APT_SECURITY_EPOCH}" \
   # non-root recorder/api write segments + clips under a read-only rootfs.
   && mkdir -p /media/rec /media/clips \
   && chown -R app:app /media
-COPY --from=build /opt/venv /opt/venv
+# The dependency venv first: this layer is reused from cache when only code changed.
+# Then just the eeper package. (python3.12 matches the pinned base image above.)
+COPY --from=deps /opt/venv /opt/venv
+COPY --from=build /stage/ /opt/venv/lib/python3.12/site-packages/
 USER app
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=5 \
