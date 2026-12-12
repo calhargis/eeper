@@ -128,6 +128,31 @@ done
 #    CA, which curl doesn't trust — a browser shows a one-time warning for the same reason)
 wait_for "Site reachable" 30 curl -fsSk -o /dev/null "$URL"
 
+# 4a) ...and the certificate it serves has not expired.
+#
+#     Caddy renews its local-CA certificate by itself while it runs. But if the host was off
+#     past the expiry date, Caddy can get stuck on start: it deletes the expired certificate
+#     files from storage, then its renewal looks for the deleted key and retries forever,
+#     while it keeps serving the expired certificate. Every container is healthy, the site
+#     answers `curl -k`, and every browser refuses. A restart makes Caddy issue a new
+#     certificate. (Seen on 2026-12-11, after the Pi was off from October to December.)
+served_cert() {
+  openssl s_client -connect "$DOMAIN:443" -servername "$DOMAIN" </dev/null 2>/dev/null \
+    | openssl x509 2>/dev/null
+}
+cert_valid() { served_cert | openssl x509 -noout -checkend 0 >/dev/null 2>&1; }
+cert_expired() {
+  local pem
+  pem=$(served_cert)
+  [ -n "$pem" ] || return 1 # nothing served: step 4 already reports that
+  ! printf '%s\n' "$pem" | openssl x509 -noout -checkend 0 >/dev/null 2>&1
+}
+if cert_expired; then
+  step "Caddy — replacing an expired certificate" \
+    docker compose "${COMPOSE_FILES[@]}" "${PA[@]}" restart caddy
+  wait_for "Certificate renewed" 30 cert_valid
+fi
+
 # 4b) ...and separately, whether TLS actually VERIFIES. This is deliberately not a failure:
 #     the local CA is not in a host trust store by default, so -k is the right check for
 #     "is the stack up". But -k also means the reachability check above can never see a
