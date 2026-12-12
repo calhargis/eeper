@@ -5,17 +5,17 @@
 # Base pinned by digest (Renovate); mediamtx version+sha Renovate-tracked.
 
 # ── fetch mediamtx (throwaway stage) ──────────────────────────────────────────
-FROM debian:bookworm-slim@sha256:60eac759739651111db372c07be67863818726f754804b8707c90979bda511df AS fetch
-ARG MEDIAMTX_VERSION=1.19.2
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS fetch
+ARG MEDIAMTX_VERSION=1.21.4
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl \
  && url="https://github.com/bluenviron/mediamtx/releases/download/v${MEDIAMTX_VERSION}/mediamtx_v${MEDIAMTX_VERSION}_linux_arm64.tar.gz" \
  && curl -fsSL "$url" -o /tmp/mediamtx.tgz \
- && echo "562f419912a8668c18216a9e8c95359ec82fbb754e4a44e2953ef62b98eec688  /tmp/mediamtx.tgz" | sha256sum -c - \
+ && echo "47784081da54c0608ea4dc359f5cfb19880209434769c532b3ed3a67ea99c29d  /tmp/mediamtx.tgz" | sha256sum -c - \
  && tar -xzf /tmp/mediamtx.tgz -C /usr/local/bin mediamtx
 
 # ── runtime ───────────────────────────────────────────────────────────────────
-FROM debian:bookworm-slim@sha256:60eac759739651111db372c07be67863818726f754804b8707c90979bda511df
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 # libcamera runtime + IPA modules only (no preview/X stack) to keep the surface
 # minimal. NOTE (bench): a Raspberry Pi OS deployment may need the Pi-tuned
 # libcamera from archive.raspberrypi.com for the Pi ISP pipeline — see the README.

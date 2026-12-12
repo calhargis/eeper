@@ -15,7 +15,7 @@ RUN npm run build
 # ─── serve ─────────────────────────────────────────────────────────────────
 # Pinned to a current Caddy/Alpine rebuild that passes the Trivy CRITICAL gate;
 # Renovate keeps this digest fresh (stale bases accrue fixed CVEs over time).
-FROM caddy:2-alpine@sha256:5f5c8640aae01df9654968d946d8f1a56c497f1dd5c5cda4cf95ab7c14d58648 AS serve
+FROM caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS serve
 # Non-root on a read-only rootfs: Caddy's writable state goes to /tmp (tmpfs).
 ENV XDG_CONFIG_HOME=/tmp/caddy/config \
     XDG_DATA_HOME=/tmp/caddy/data

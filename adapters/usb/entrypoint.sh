@@ -32,6 +32,7 @@ api: no
 metrics: no
 pprof: no
 playback: no
+moq: no
 paths:
   ${RTSP_PATH}:
     runOnInit: ffmpeg ${input} -c:v libx264 -profile:v baseline -pix_fmt yuv420p -preset ultrafast -tune zerolatency -g ${FPS} -f rtsp -rtsp_transport tcp rtsp://localhost:8554/${RTSP_PATH}
