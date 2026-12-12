@@ -92,6 +92,11 @@ public final class HLSProxy: @unchecked Sendable {
     /// a suspended app without a state change, so the app checks this when it comes back. The
     /// check uses the secret prefix, so another server that got the port does not pass it.
     public func isAnswering() async -> Bool {
+        await answers(at: port)
+    }
+
+    /// Whether the server on `port` answers this relay's self-check.
+    func answers(at port: UInt16) async -> Bool {
         guard port != 0 else { return false }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 2
@@ -105,12 +110,16 @@ public final class HLSProxy: @unchecked Sendable {
         }
     }
 
-    /// For tests: what a failure of the running listener does.
-    func failListenerForTesting() {
+    /// For tests: the running listener.
+    var listenerForTesting: NWListener? {
         lock.lock()
-        let current = listener
-        lock.unlock()
-        if let current { lost(current) }
+        defer { lock.unlock() }
+        return listener
+    }
+
+    /// For tests: what a failure of `failed` (by default the running listener) does.
+    func failListenerForTesting(_ failed: NWListener? = nil) {
+        if let failed = failed ?? listenerForTesting { lost(failed) }
     }
 
     /// The listener failed after it was ready.

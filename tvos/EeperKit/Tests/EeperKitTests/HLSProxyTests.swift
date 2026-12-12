@@ -1,4 +1,5 @@
 @testable import EeperKit
+import Network
 import XCTest
 
 /// Collects values from any thread.
@@ -117,30 +118,38 @@ final class HLSProxyTests: XCTestCase {
     }
 
     /// A failure of the running listener is reported once, with the relay, and frees the port.
-    /// A stop() is not a failure.
+    /// A late report for a listener that is no longer current, or one after stop(), is not.
     func testListenerFailureIsReportedOnce() async throws {
         let reports = Counter()
         let other = HLSProxy(client: StubServer.client(), secret: "s3cret") { failed in reports.add(ObjectIdentifier(failed)) }
         try await other.start()
-        other.failListenerForTesting()
-        other.failListenerForTesting()
+        let failing = try XCTUnwrap(other.listenerForTesting)
+        other.failListenerForTesting(failing)
+        other.failListenerForTesting(failing)
         XCTAssertEqual(reports.values, [ObjectIdentifier(other)])
         let answering = await other.isAnswering()
         XCTAssertFalse(answering)
 
         let stopped = HLSProxy(client: StubServer.client(), secret: "s3cret") { _ in reports.add(nil) }
         try await stopped.start()
+        let stoppedListener = try XCTUnwrap(stopped.listenerForTesting)
         stopped.stop()
-        stopped.failListenerForTesting()
-        XCTAssertEqual(reports.values.count, 1, "stop() must not report a failure")
+        stopped.failListenerForTesting(stoppedListener)
+        XCTAssertEqual(reports.values.count, 1, "a stopped relay must not report a failure")
     }
 
-    /// Only the relay that knows the secret passes the self-check.
+    /// Only the relay that knows the secret passes the self-check: a server on the port that
+    /// answers 404 (here, a relay with another secret) does not.
     func testSelfCheckNeedsTheSecret() async throws {
         let (_, ping) = try await get("/s3cret/ping")
         XCTAssertEqual(ping.statusCode, 204)
         let (_, other) = try await get("/wrong/ping")
         XCTAssertEqual(other.statusCode, 404)
+        let stranger = HLSProxy(client: StubServer.client(), secret: "wrong")
+        let strangerPasses = await stranger.answers(at: proxy.port)
+        XCTAssertFalse(strangerPasses, "a 404 from someone else's server must not count")
+        let ownPasses = await proxy.answers(at: proxy.port)
+        XCTAssertTrue(ownPasses)
         XCTAssertTrue(StubServer.requests.isEmpty, "the self-check must not reach eeper")
     }
 

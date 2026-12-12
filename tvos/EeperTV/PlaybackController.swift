@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import UIKit
 
 /// Plays one live HLS URL and keeps it playing.
 ///
@@ -99,8 +100,10 @@ final class PlaybackController: ObservableObject {
     /// background is deliberate. The reason is read with the current rate, so a late notice
     /// cannot leave a stale pause behind after the player plays again.
     private func rateChanged(_ reason: AVPlayer.RateDidChangeReason?) {
+        // A background pause that lands when the app is already back in front is a stall.
+        let forBackground = reason == .appBackgrounded && UIApplication.shared.applicationState != .active
         deliberatePause = player.rate == 0 && player.currentItem != nil
-            && (reason == .setRateCalled || reason == .appBackgrounded)
+            && (reason == .setRateCalled || forBackground)
     }
 
     private func startWatchdog() {
