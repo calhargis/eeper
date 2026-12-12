@@ -27,8 +27,8 @@ struct EeperTVApp: App {
             .environmentObject(model)
             .task { await model.resume() }
             .onChange(of: scenePhase) { _, phase in
-                if phase == .active, model.phase == .main {
-                    Task { await model.refreshStatus() }
+                if phase == .active {
+                    Task { await model.becameActive() }
                 }
             }
         }

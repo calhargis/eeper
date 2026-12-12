@@ -12,12 +12,14 @@ final class StubServer: URLProtocol, @unchecked Sendable {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var replies: [String: Reply] = [:]
     nonisolated(unsafe) private static var seen: [URLRequest] = []
+    nonisolated(unsafe) private static var seenBodies: [Data] = []
 
     static func reset() {
         lock.lock()
         defer { lock.unlock() }
         replies = [:]
         seen = []
+        seenBodies = []
     }
 
     /// Answer requests whose path is `path` with `reply`.
@@ -31,6 +33,13 @@ final class StubServer: URLProtocol, @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return seen
+    }
+
+    /// The request bodies, in order. URLSession hands a URLProtocol the body as a stream.
+    static var bodies: [Data] {
+        lock.lock()
+        defer { lock.unlock() }
+        return seenBodies
     }
 
     static func client(token: String = "tkn") -> EeperClient {
@@ -48,8 +57,10 @@ final class StubServer: URLProtocol, @unchecked Sendable {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
+        let body = request.httpBody ?? request.httpBodyStream.map(Self.read) ?? Data()
         Self.lock.lock()
         Self.seen.append(request)
+        Self.seenBodies.append(body)
         let reply = Self.replies[request.url?.path ?? ""] ?? Reply(status: 404, contentType: "text/plain", body: Data())
         Self.lock.unlock()
         let response = HTTPURLResponse(
@@ -64,4 +75,17 @@ final class StubServer: URLProtocol, @unchecked Sendable {
     }
 
     override func stopLoading() {}
+
+    private static func read(_ stream: InputStream) -> Data {
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while stream.hasBytesAvailable {
+            let count = stream.read(&buffer, maxLength: buffer.count)
+            guard count > 0 else { break }
+            data.append(buffer, count: count)
+        }
+        return data
+    }
 }

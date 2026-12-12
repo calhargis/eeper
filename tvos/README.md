@@ -28,6 +28,8 @@ Run these from the repository root.
 
    Set `EEPER_DEVELOPMENT_TEAM` to your team ID, which Xcode shows under Settings, Accounts.
    Set `EEPER_DEFAULT_HOST` to your eeper address without `https://`.
+   Set `EEPER_BUNDLE_ID` to an ID of your own, such as `com.yourname.eeper.tv`. A bundle ID
+   belongs to one developer team, and the default one is already taken.
 
 2. Put your eeper install's certificate authority into the app:
 
@@ -67,7 +69,9 @@ token in the same Settings card.
 
 - The camera plays full screen. The label at the top left says **LIVE** only while the
   picture is actually moving. Otherwise it says **Reconnecting…**, and the app reloads the
-  stream by itself.
+  stream by itself. If you pause the player, it says **Paused**; the app goes back to live
+  when you open it again.
+- The screensaver does not start while the app shows the camera screen.
 - Picture-in-picture: show the player controls with the remote, then choose the
   picture-in-picture button. The camera keeps playing in a corner while you use other apps.
 - The player's menu bar has **Camera** (when there is more than one) and **Sign out**.
@@ -82,7 +86,7 @@ pinned to eeper's CA. For video, eeper relays go2rtc's HLS stream at
 AAC while a TV is watching).
 
 AVPlayer cannot send the token or trust eeper's CA by itself. So the app runs a small relay on
-the Apple TV's loopback interface: AVPlayer reads plain HTTP from `localhost`, and the relay
+the Apple TV's loopback interface: AVPlayer reads plain HTTP from `127.0.0.1`, and the relay
 fetches each request from eeper over HTTPS with the token. The relay accepts only camera HLS
 paths, under a random prefix that changes every launch.
 

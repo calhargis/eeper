@@ -6,5 +6,6 @@ EEPER_DEVELOPMENT_TEAM = ABCDE12345
 // Your eeper address without https://, shown pre-filled on the TV's sign-in screen.
 EEPER_DEFAULT_HOST = eeper.example.ts.net
 
-// Optional: a bundle ID of your own, if the default is taken in your team.
+// A bundle ID of your own. Each bundle ID belongs to one developer team, so unless you
+// are the one who registered the default, Xcode says it is not available.
 // EEPER_BUNDLE_ID = com.example.eeper.tv

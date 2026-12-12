@@ -14,6 +14,15 @@ final class EeperClientTests: XCTestCase {
         XCTAssertNil(EeperClient.serverURL(from: "https://eeper.example.ts.net/api"))
     }
 
+    func testSavedAddressKeepsThePort() throws {
+        for typed in ["eeper.example.ts.net", "eeper.example.ts.net:8443", "https://eeper.example.ts.net:8443/"] {
+            let url = try XCTUnwrap(EeperClient.serverURL(from: typed))
+            XCTAssertEqual(EeperClient.serverURL(from: EeperClient.address(of: url)), url, typed)
+        }
+        let url = try XCTUnwrap(EeperClient.serverURL(from: "eeper.example.ts.net:8443"))
+        XCTAssertEqual(EeperClient.address(of: url), "eeper.example.ts.net:8443")
+    }
+
     func testCamerasSendsTheTokenAndDecodes() async throws {
         StubServer.on("/api/v1/cameras", .init(body: Data("""
         [{"id":1,"name":"Nursery","codec":"h264","width":1920,"height":1080,"enabled":true,
@@ -43,6 +52,9 @@ final class EeperClientTests: XCTestCase {
         XCTAssertTrue(status.streaming)
         let request = try XCTUnwrap(StubServer.requests.first)
         XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(StubServer.bodies.first)) as? [String: Int])
+        XCTAssertEqual(body, ["minutes": 30])
     }
 
     func testRevokedTokenIsUnauthorized() async {

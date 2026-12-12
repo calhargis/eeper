@@ -1,19 +1,31 @@
 import EeperKit
 import SwiftUI
+import UIKit
 
 /// The main screen: the live camera, or why it is not showing.
 struct MonitorView: View {
     @EnvironmentObject private var model: AppModel
     @StateObject private var playback = PlaybackController()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color.black.ignoresSafeArea()
             content
         }
-        .onAppear { updatePlayback(model.streamURL) }
+        .onAppear {
+            // A monitor must not give way to the screensaver, also while the camera is off.
+            UIApplication.shared.isIdleTimerDisabled = true
+            updatePlayback(model.streamURL)
+        }
         .onChange(of: model.streamURL) { _, url in updatePlayback(url) }
-        .onDisappear { playback.stop() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { playback.resumeLive() }
+        }
+        .onDisappear {
+            UIApplication.shared.isIdleTimerDisabled = false
+            playback.stop()
+        }
     }
 
     @ViewBuilder private var content: some View {
@@ -25,14 +37,17 @@ struct MonitorView: View {
         } else if model.cameras.isEmpty {
             NoticeView(title: "No cameras", detail: "eeper has no enabled camera. Add one in eeper on your phone or computer.") {
                 Button("Try again") { Task { await model.retry() } }
+                Button("Sign out", role: .destructive) { model.signOut() }
             }
         } else if model.status?.pausedForEmptyCrib == true {
+            // With an error, the "crib is empty" news is old: say so, and do not claim it.
+            // (The button is not disabled while busy: tvOS would move focus to Sign out.)
             NoticeView(
-                title: "No baby detected in crib",
-                detail: "The camera is off while the crib is empty. eeper turns it back on by itself when the thermal sensor sees the baby."
+                title: model.message == nil ? "No baby detected in crib" : "Camera status unknown",
+                detail: model.message.map { "\($0) When eeper last answered, the crib read empty and the camera was off." }
+                    ?? "The camera is off while the crib is empty. eeper turns it back on by itself when the thermal sensor sees the baby."
             ) {
                 Button(model.busy ? "Starting…" : "Start anyway") { Task { await model.startAnyway() } }
-                    .disabled(model.busy)
                 Button("Sign out", role: .destructive) { model.signOut() }
             }
         } else {
@@ -81,6 +96,7 @@ private struct StatusBadge: View {
         case .live: "LIVE"
         case .connecting: "Connecting…"
         case .reconnecting: message == nil ? "Reconnecting…" : "Can't reach eeper"
+        case .paused: "Paused"
         case .idle: "Stopped"
         }
     }
@@ -89,7 +105,7 @@ private struct StatusBadge: View {
         switch state {
         case .live: .green
         case .connecting, .reconnecting: .orange
-        case .idle: .gray
+        case .paused, .idle: .gray
         }
     }
 }

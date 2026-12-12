@@ -19,8 +19,13 @@ final class AppModel: ObservableObject {
     @Published private(set) var busy = false
 
     private var client: EeperClient?
-    private var proxy: HLSProxy?
+    /// Published because `streamURL` depends on it: a restarted relay has a new port.
+    @Published private var proxy: HLSProxy?
+    /// Polls eeper while signed in, or retries a saved sign-in that could not reach eeper.
     private var pollTask: Task<Void, Never>?
+    /// Changes on every sign-in attempt and on sign-out. Work that finds a different value
+    /// after an await was overtaken (by sign-out or a newer attempt) and must not change state.
+    private var generation = 0
 
     /// eeper's local CA, built into the app (tvos/README.md says how to add it).
     let anchors: [SecCertificate] = {
@@ -83,6 +88,7 @@ final class AppModel: ObservableObject {
     }
 
     func signOut() {
+        generation += 1
         pollTask?.cancel()
         proxy?.stop()
         proxy = nil
@@ -91,7 +97,19 @@ final class AppModel: ObservableObject {
         cameras = []
         status = nil
         message = nil
+        busy = false
         phase = .setup
+    }
+
+    /// The app came to the front.
+    func becameActive() async {
+        guard phase == .main else { return }
+        if client == nil {
+            await retry()
+        } else {
+            if proxy == nil { await restartRelay() }
+            await refreshStatus()
+        }
     }
 
     func select(_ cameraID: Int) {
@@ -100,18 +118,25 @@ final class AppModel: ObservableObject {
     }
 
     private func connect(url: URL, token: String, isNewSignIn: Bool) async {
+        generation += 1
+        let attempt = generation
         busy = true
-        defer { busy = false }
+        defer { if attempt == generation { busy = false } }
         let client = EeperClient(baseURL: url, token: token, anchors: anchors)
         do {
             let cameras = try await client.cameras().filter(\.enabled)
+            guard attempt == generation else { return }
             if isNewSignIn {
-                UserDefaults.standard.set(url.host, forKey: "host")
+                UserDefaults.standard.set(EeperClient.address(of: url), forKey: "host")
                 Keychain.token = token
             }
-            proxy?.stop()
-            let proxy = HLSProxy(client: client)
+            let proxy = makeRelay(client)
             try await proxy.start()
+            guard attempt == generation else {
+                proxy.stop()
+                return
+            }
+            self.proxy?.stop()
             self.client = client
             self.proxy = proxy
             self.cameras = cameras
@@ -121,22 +146,64 @@ final class AppModel: ObservableObject {
             phase = .main
             startPolling()
         } catch EeperError.unauthorized {
+            guard attempt == generation else { return }
             Keychain.token = nil
             message = EeperError.unauthorized.errorDescription
             phase = .setup
         } catch {
+            guard attempt == generation else { return }
             message = Self.describe(error)
             // A saved sign-in that cannot reach eeper right now (Tailscale still starting,
-            // the Pi rebooting) stays signed in and offers to retry.
+            // the Pi rebooting) stays signed in, offers Try again, and retries by itself.
             phase = isNewSignIn ? .setup : .main
+            if !isNewSignIn { retryLater() }
         }
+    }
+
+    private func retryLater() {
+        pollTask?.cancel()
+        pollTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(10))
+            guard !Task.isCancelled, let self, self.phase == .main, self.client == nil else { return }
+            await self.resume()
+        }
+    }
+
+    // MARK: relay
+
+    private func makeRelay(_ client: EeperClient) -> HLSProxy {
+        HLSProxy(client: client) { [weak self] in
+            Task { @MainActor in await self?.restartRelay() }
+        }
+    }
+
+    /// Replaces a relay that failed (or never started) with a new one on a new port. The
+    /// player follows, because `streamURL` changes.
+    private func restartRelay() async {
+        guard let client else { return }
+        let attempt = generation
+        proxy?.stop()
+        proxy = nil
+        let proxy = makeRelay(client)
+        do {
+            try await proxy.start()
+        } catch {
+            guard attempt == generation else { return }
+            message = Self.describe(error)
+            return
+        }
+        guard attempt == generation, self.client === client else {
+            proxy.stop()
+            return
+        }
+        self.proxy = proxy
     }
 
     // MARK: gating
 
     /// "Start anyway": stream for 30 minutes although the crib reads empty.
     func startAnyway() async {
-        guard let client else { return }
+        guard let client, !busy else { return }
         busy = true
         defer { busy = false }
         do {
@@ -159,17 +226,30 @@ final class AppModel: ObservableObject {
 
     func refreshStatus() async {
         guard let client else { return }
+        let attempt = generation
         do {
-            status = try await client.streamingStatus()
-            if cameras.isEmpty {
-                cameras = try await client.cameras().filter(\.enabled)
-                selectedCameraID = selectedCameraID ?? cameras.first?.id
+            // The list is read every time, so a camera that was removed or added shows up.
+            let cameras = try await client.cameras().filter(\.enabled)
+            let status: StreamingStatus?
+            do {
+                status = try await client.streamingStatus()
+            } catch EeperError.server(404) {
+                status = nil // an eeper without presence gating (lite mode): just play
             }
+            guard attempt == generation else { return }
+            if cameras != self.cameras { self.cameras = cameras }
+            if !cameras.contains(where: { $0.id == selectedCameraID }) {
+                selectedCameraID = cameras.first?.id
+            }
+            self.status = status
             message = nil
         } catch EeperError.unauthorized {
+            guard attempt == generation else { return }
             signOut()
             message = EeperError.unauthorized.errorDescription
         } catch {
+            // Sign-out or a new sign-in cancelled this poll: not an error to show.
+            guard attempt == generation, !Task.isCancelled else { return }
             message = Self.describe(error)
         }
     }

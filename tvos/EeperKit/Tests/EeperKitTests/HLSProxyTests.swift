@@ -17,7 +17,7 @@ final class HLSProxyTests: XCTestCase {
     }
 
     private func get(_ path: String) async throws -> (Data, HTTPURLResponse) {
-        let (data, response) = try await local.data(from: URL(string: "http://localhost:\(proxy.port)\(path)")!)
+        let (data, response) = try await local.data(from: URL(string: "http://127.0.0.1:\(proxy.port)\(path)")!)
         return (data, response as! HTTPURLResponse)
     }
 
@@ -58,10 +58,39 @@ final class HLSProxyTests: XCTestCase {
         XCTAssertTrue(StubServer.requests.isEmpty)
     }
 
-    func testStreamURLUsesLocalhostAndTheSecret() {
+    func testStreamURLUsesLoopbackIPv4AndTheSecret() {
         XCTAssertEqual(
             proxy.streamURL(cameraID: 3).absoluteString,
-            "http://localhost:\(proxy.port)/s3cret/cameras/3/hls/stream.m3u8"
+            "http://127.0.0.1:\(proxy.port)/s3cret/cameras/3/hls/stream.m3u8"
         )
+    }
+
+    /// Only 127.0.0.1 is bound, so the IPv6 loopback address on the same port is not the relay.
+    func testListensOnlyOnLoopbackIPv4() async {
+        do {
+            _ = try await local.data(from: URL(string: "http://[::1]:\(proxy.port)/s3cret/cameras/1/hls/stream.m3u8")!)
+            XCTFail("the relay answered on ::1")
+        } catch {
+            XCTAssertTrue(StubServer.requests.isEmpty)
+        }
+    }
+
+    /// A relay that is dropped without stop() must not keep its port open.
+    func testDroppedRelayStopsListening() async throws {
+        var other: HLSProxy? = HLSProxy(client: StubServer.client(), secret: "s3cret")
+        try await other?.start()
+        let port = try XCTUnwrap(other?.port)
+        other = nil
+        let url = URL(string: "http://127.0.0.1:\(port)/s3cret/cameras/1/hls/stream.m3u8")!
+        var refused = false
+        for _ in 0 ..< 20 where !refused {
+            do {
+                _ = try await local.data(from: url)
+                try await Task.sleep(for: .milliseconds(50))
+            } catch {
+                refused = true
+            }
+        }
+        XCTAssertTrue(refused, "the dropped relay still answers")
     }
 }

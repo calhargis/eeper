@@ -55,6 +55,11 @@ public final class EeperClient: @unchecked Sendable {
         session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
     }
 
+    // A URLSession keeps its delegate until it is invalidated, so end it with the client.
+    deinit {
+        session.finishTasksAndInvalidate()
+    }
+
     /// The server URL for what a person typed: `eeper.example.ts.net`, with or without
     /// `https://` and a trailing slash. Plain `http://` is refused: the token must not travel
     /// unencrypted.
@@ -68,6 +73,12 @@ public final class EeperClient: @unchecked Sendable {
               components.path.isEmpty, components.query == nil
         else { return nil }
         return components.url
+    }
+
+    /// The address to save for a server URL from `serverURL(from:)`: everything after
+    /// `https://`, so a port is kept. `serverURL(from:)` reads it back.
+    public static func address(of url: URL) -> String {
+        String(url.absoluteString.dropFirst("https://".count))
     }
 
     // MARK: API

@@ -7,10 +7,11 @@ import Foundation
 /// have advanced within the last few seconds. A stalled or failed stream shows
 /// "Reconnecting" and is reloaded with a growing delay (2 s up to 30 s). The web app's
 /// LIVE badge once stayed on over a frozen picture; this is built so that cannot happen.
+/// A pause by the viewer (Siri Remote or picture-in-picture) shows "Paused" and is left alone.
 @MainActor
 final class PlaybackController: ObservableObject {
     enum State: Equatable {
-        case idle, connecting, live, reconnecting
+        case idle, connecting, live, reconnecting, paused
     }
 
     @Published private(set) var state: State = .idle
@@ -32,10 +33,22 @@ final class PlaybackController: ObservableObject {
     func play(_ url: URL) {
         if self.url == url, state != .idle { return }
         self.url = url
+        retryTask?.cancel()
+        retryTask = nil
         retryDelay = 2
         state = .connecting
         load()
         startWatchdog()
+    }
+
+    /// Back in front: tvOS pauses video in the background (without picture-in-picture), and a
+    /// monitor should show the live picture again, not wait for a press of Play.
+    func resumeLive() {
+        guard url != nil, state == .paused else { return }
+        retryTask?.cancel()
+        retryTask = nil
+        state = .connecting
+        load()
     }
 
     func stop() {
@@ -66,6 +79,17 @@ final class PlaybackController: ObservableObject {
     private func check() {
         guard url != nil, retryTask == nil, let item = player.currentItem else { return }
         let now = Date()
+        if item.status == .failed {
+            state = .reconnecting
+            scheduleReload()
+            return
+        }
+        // Paused by the viewer (a failed item also pauses, but that was handled above).
+        if player.timeControlStatus == .paused {
+            if state == .live || state == .reconnecting { state = .paused }
+            lastProgress = now
+            return
+        }
         let position = item.currentTime().seconds
         if position.isFinite, position > lastPosition + 0.05 {
             let firstSample = lastPosition < 0
@@ -81,11 +105,12 @@ final class PlaybackController: ObservableObject {
         }
         // Not moving.
         let stuckFor = now.timeIntervalSince(max(lastProgress, loadedAt))
-        if state == .live, stuckFor > stallAfter {
+        if state == .live || state == .paused, stuckFor > stallAfter {
             state = .reconnecting
         }
-        if item.status == .failed || stuckFor > reloadAfter {
-            if state == .live { state = .reconnecting }
+        if stuckFor > reloadAfter {
+            // Also from .connecting: a stream that never starts must not say "Connecting" forever.
+            state = .reconnecting
             scheduleReload()
         }
     }

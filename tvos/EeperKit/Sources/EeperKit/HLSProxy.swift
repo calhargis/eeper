@@ -6,23 +6,34 @@ import Network
 ///
 /// Why it exists: AVPlayer cannot add the API token to its requests, and it trusts only
 /// certificates the system trusts, while eeper's certificate comes from the install's own CA.
-/// So AVPlayer reads plain HTTP from `localhost`, which never leaves the device, and this relay
+/// So AVPlayer reads plain HTTP from 127.0.0.1, which never leaves the device, and this relay
 /// fetches each request from eeper over HTTPS, pinned to eeper's CA and signed in with the
 /// token. Everything stays within public API, and nothing has to be installed on the TV.
 ///
 /// The relay forwards only camera HLS paths, and only under a random per-launch prefix:
-/// another app on the same device could find the port, but not the prefix.
+/// another app on the same device could find the port, but not the prefix. It binds exactly
+/// 127.0.0.1 without address reuse, so another app cannot bind the same address and port to
+/// read the requests (and the prefix) meant for the relay.
 public final class HLSProxy: @unchecked Sendable {
     private let client: EeperClient
+    private let onFailure: @Sendable () -> Void
     private let queue = DispatchQueue(label: "eeper.hls-relay")
     private var listener: NWListener?
     private let lock = NSLock()
     private var boundPort: UInt16 = 0
     let secret: String
 
-    public init(client: EeperClient, secret: String = HLSProxy.makeSecret()) {
+    /// - Parameter onFailure: called (on a background queue) if the listener fails after it
+    ///   started, for example when the system takes back the socket of a suspended app. The
+    ///   relay is then dead: start a new one.
+    public init(client: EeperClient, secret: String = HLSProxy.makeSecret(), onFailure: @escaping @Sendable () -> Void = {}) {
         self.client = client
         self.secret = secret
+        self.onFailure = onFailure
+    }
+
+    deinit {
+        listener?.cancel()
     }
 
     public static func makeSecret() -> String {
@@ -35,12 +46,11 @@ public final class HLSProxy: @unchecked Sendable {
         return boundPort
     }
 
-    /// Starts listening on an ephemeral port on the loopback interface, and returns once it
-    /// is ready.
+    /// Starts listening on an ephemeral port on 127.0.0.1, and returns once it is ready.
     public func start() async throws {
         let parameters = NWParameters.tcp
         parameters.requiredInterfaceType = .loopback
-        parameters.allowLocalEndpointReuse = true
+        parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
         let listener = try NWListener(using: parameters)
         listener.newConnectionHandler = { [weak self] connection in
             self?.accept(connection)
@@ -57,7 +67,8 @@ public final class HLSProxy: @unchecked Sendable {
                     }
                     resumed.run { continuation.resume() }
                 case let .failed(error):
-                    resumed.run { continuation.resume(throwing: error) }
+                    let duringStart = resumed.run { continuation.resume(throwing: error) }
+                    if !duringStart { self?.lost(listener) }
                 case .cancelled:
                     resumed.run { continuation.resume(throwing: CancellationError()) }
                 default:
@@ -75,6 +86,16 @@ public final class HLSProxy: @unchecked Sendable {
         self.listener = listener
     }
 
+    /// The listener failed after it was ready.
+    private func lost(_ failed: NWListener) {
+        lock.lock()
+        let current = listener === failed
+        if current { listener = nil }
+        lock.unlock()
+        failed.cancel()
+        if current { onFailure() }
+    }
+
     public func stop() {
         lock.lock()
         let listener = self.listener
@@ -85,7 +106,7 @@ public final class HLSProxy: @unchecked Sendable {
 
     /// The URL AVPlayer plays for a camera.
     public func streamURL(cameraID: Int) -> URL {
-        URL(string: "http://localhost:\(port)/\(secret)/cameras/\(cameraID)/hls/stream.m3u8")!
+        URL(string: "http://127.0.0.1:\(port)/\(secret)/cameras/\(cameraID)/hls/stream.m3u8")!
     }
 
     // MARK: connections
@@ -200,11 +221,14 @@ private final class Once: @unchecked Sendable {
     private let lock = NSLock()
     private var done = false
 
-    func run(_ body: () -> Void) {
+    /// Returns true if this call ran the closure.
+    @discardableResult
+    func run(_ body: () -> Void) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        guard !done else { return }
+        guard !done else { return false }
         done = true
         body()
+        return true
     }
 }
