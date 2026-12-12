@@ -154,10 +154,10 @@ async def load_epoch_features(
         )
     )
     hr_bins: list[list[float]] = [[] for _ in range(n_epochs)]
-    for ts, hr in hr_rows:
+    for ts, hr_value in hr_rows:
         idx = int(offset(ts) // epoch_seconds)
         if 0 <= idx < n_epochs:
-            hr_bins[idx].append(hr)
+            hr_bins[idx].append(hr_value)
 
     features: list[EpochFeatures] = []
     for i in range(n_epochs):

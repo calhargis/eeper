@@ -198,8 +198,8 @@ def test_idle_never_goes_quiet_long_enough_to_look_stale() -> None:
     pub, sink = _idle_publisher(sensor, clock)
     _run_for(pub, clock, 400)
     ts = [p["ts"] for m, p in sink if m == "thermal_features"]
-    gaps = [b - a for a, b in zip(ts, ts[1:], strict=False)]  # type: ignore[operator]
-    assert max(gaps) <= 16, f"features went quiet for {max(gaps)}s"  # type: ignore[type-var]
+    gaps = [b - a for a, b in zip(ts, ts[1:], strict=False)]
+    assert max(gaps) <= 16, f"features went quiet for {max(gaps)}s"
 
 
 def test_a_baby_put_down_wakes_the_node_and_is_confirmed_at_full_rate() -> None:
@@ -215,7 +215,7 @@ def test_a_baby_put_down_wakes_the_node_and_is_confirmed_at_full_rate() -> None:
     _run_for(pub, clock, 40)
     present = [p for m, p in sink if m == "thermal_features" and p["presence"]]
     assert present, "presence must be confirmed after waking"
-    latency = present[0]["ts"] - put_down  # type: ignore[operator]
+    latency = present[0]["ts"] - put_down
     # Worst case: one idle interval to notice + the gate's 8 s sustain + a frame or two.
     assert latency <= 15 + 8 + 3, f"took {latency}s to confirm a baby"
     assert not pub.is_idle(clock.t)
