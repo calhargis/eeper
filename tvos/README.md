@@ -90,6 +90,12 @@ the Apple TV's loopback interface: AVPlayer reads plain HTTP from `127.0.0.1`, a
 fetches each request from eeper over HTTPS with the token. The relay accepts only camera HLS
 paths, under a random prefix that changes every launch.
 
+The app has one App Transport Security exception, for `*.ts.net`. A Raspberry Pi 4 has no AES
+instructions, so eeper's TLS 1.3 connections use ChaCha20-Poly1305. ATS's forward-secrecy
+check refuses that cipher, and the connection fails with "A TLS error caused the secure
+connection to fail". The exception turns that check off and requires TLS 1.3 instead. Every
+TLS 1.3 cipher has forward secrecy, and the app still accepts only eeper's own CA.
+
 ## Development
 
 The non-UI code is the `EeperKit` Swift package. It also builds for macOS, so its tests run

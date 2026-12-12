@@ -11,6 +11,21 @@
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
+		<!-- eeper on a Raspberry Pi 4 negotiates TLS 1.3 with ChaCha20-Poly1305 (the Pi has no
+		     AES instructions), and ATS's forward-secrecy cipher check refuses that cipher.
+		     Requiring TLS 1.3 keeps forward secrecy, because every TLS 1.3 cipher has it. -->
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>ts.net</key>
+			<dict>
+				<key>NSIncludesSubdomains</key>
+				<true/>
+				<key>NSExceptionRequiresForwardSecrecy</key>
+				<false/>
+				<key>NSExceptionMinimumTLSVersion</key>
+				<string>TLSv1.3</string>
+			</dict>
+		</dict>
 	</dict>
 	<!-- Keeps audio and picture-in-picture playing while another app is in front. -->
 	<key>UIBackgroundModes</key>
