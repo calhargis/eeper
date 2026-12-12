@@ -21,6 +21,9 @@ from eeper.api.models import ApiToken, RefreshToken, User
 from eeper.api.security import hash_token
 from eeper.api.tokens import create_access_token, generate_opaque_token
 
+# How often an API token's last_used_at is written (see resolve_api_token).
+_LAST_USED_RESOLUTION = timedelta(minutes=1)
+
 
 def _issue_access_cookie(
     response: Response, settings: Settings, user: User, now: datetime, persist: bool = True
@@ -174,6 +177,10 @@ async def resolve_api_token(
     ).scalar_one_or_none()
     if at is None or at.revoked:
         return None
-    at.last_used_at = now
-    await session.commit()
+    # Stamp at most once a minute. A token can drive several requests a second (the Apple
+    # TV app's HLS player fetches a playlist and a segment every half second), and a
+    # database write per request would add thousands of writes an hour for no reader.
+    if at.last_used_at is None or now - at.last_used_at >= _LAST_USED_RESOLUTION:
+        at.last_used_at = now
+        await session.commit()
     return at

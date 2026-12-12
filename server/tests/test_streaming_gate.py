@@ -248,7 +248,7 @@ async def test_the_mic_stops_with_the_camera(api: Harness) -> None:
     engine, sm = _sessionmaker(api)
     try:
         gateway = AsyncMock()
-        gateway.stream_names.return_value = {"cam1", "mic"}
+        gateway.registered_streams.return_value = {"cam1": [], "mic": []}
         settings = api.settings
         settings.audio_source_url = "rtsp://audio:8554/mic"
         monitor = CameraMonitor(gateway, sm, settings)
@@ -303,7 +303,7 @@ async def test_the_camera_monitor_stops_probing_a_gated_camera(api: Harness) -> 
     engine, sm = _sessionmaker(api)
     try:
         gateway = AsyncMock()
-        gateway.stream_names.return_value = set()
+        gateway.registered_streams.return_value = {}
         monitor = CameraMonitor(gateway, sm, api.settings)
         cam_id = (await monitor._enabled_cameras())[0].id
         monitor._health[cam_id] = CameraHealth(online=True, last_checked=datetime.now(UTC))
@@ -336,7 +336,7 @@ async def test_a_gated_camera_with_no_health_yet_is_probed_once(api: Harness) ->
     engine, sm = _sessionmaker(api)
     try:
         gateway = AsyncMock()
-        gateway.stream_names.return_value = set()
+        gateway.registered_streams.return_value = {}
         monitor = CameraMonitor(gateway, sm, api.settings)
         with patch("eeper.api.camera_monitor.probe_video", new=AsyncMock()) as probe:
             monitor._settings.health_interval_seconds = 0.01

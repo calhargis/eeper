@@ -252,6 +252,77 @@ async def test_api_token_scopes_are_enforced(api: Harness) -> None:
         assert (await c.get("/api/v1/users", headers=h)).status_code == 200
 
 
+async def test_api_token_last_used_is_written_at_most_once_a_minute(api: Harness) -> None:
+    # The Apple TV app's HLS player sends several requests a second on one token; a write
+    # per request would be thousands of database writes an hour.
+    await _first_boot(api)
+    created = (
+        await api.client.post("/api/v1/tokens", json={"name": "tv", "scopes": ["view"]})
+    ).json()
+    h = {"Authorization": f"Bearer {created['token']}"}
+
+    async def last_used() -> str | None:
+        tokens = (await api.client.get("/api/v1/tokens")).json()
+        value: str | None = next(t["last_used_at"] for t in tokens if t["id"] == created["id"])
+        return value
+
+    t0 = api.clock["now"]
+    async with api.fresh() as tv:
+        assert (await tv.get("/api/v1/me", headers=h)).status_code == 200
+        first = await last_used()
+        assert first is not None
+        api.clock["now"] = t0 + timedelta(seconds=30)
+        assert (await tv.get("/api/v1/me", headers=h)).status_code == 200
+        assert await last_used() == first  # within the minute: not rewritten
+        api.clock["now"] = t0 + timedelta(seconds=61)
+        assert (await tv.get("/api/v1/me", headers=h)).status_code == 200
+        assert await last_used() != first  # a minute later: stamped again
+
+
+async def test_view_token_can_watch_but_not_change_the_admins_account(api: Harness) -> None:
+    # A TV token acts as the admin who created it. Held to the "view" scope, it may read and
+    # use what watching needs, but must not reach the admin's two-factor login, password,
+    # alert settings or push subscriptions.
+    await _first_boot(api)
+    created = await api.client.post("/api/v1/tokens", json={"name": "tv", "scopes": ["view"]})
+    h = {"Authorization": f"Bearer {created.json()['token']}"}
+    async with api.fresh() as tv:
+        assert (await tv.get("/api/v1/me", headers=h)).status_code == 200
+        assert (await tv.get("/api/v1/streaming/status", headers=h)).status_code == 200
+        refused: list[tuple[str, str, object]] = [
+            ("POST", "/api/v1/auth/totp/enroll", None),
+            ("POST", "/api/v1/auth/totp/activate", {"code": "123456"}),
+            (
+                "POST",
+                "/api/v1/me/password",
+                {"current_password": ADMIN_PW, "new_password": "another-password-123"},
+            ),
+            ("PATCH", "/api/v1/users/me/notification-preferences", {"push_enabled": False}),
+            (
+                "POST",
+                "/api/v1/users/me/push-subscriptions",
+                {"endpoint": "https://push.example/x", "keys": {"p256dh": "x", "auth": "y"}},
+            ),
+            (
+                "DELETE",
+                "/api/v1/users/me/push-subscriptions",
+                {"endpoint": "https://push.example/x"},
+            ),
+            ("POST", "/api/v1/tokens", {"name": "more", "scopes": ["admin"]}),
+        ]
+        for method, path, body in refused:
+            r = await tv.request(method, path, headers=h, json=body)
+            assert r.status_code == 403, (method, path, r.status_code, r.text)
+        # What watching needs still works (these answer for other reasons, but not 403).
+        allowed: list[tuple[str, str, object]] = [
+            ("POST", "/api/v1/streaming/override", {"minutes": 30}),
+            ("DELETE", "/api/v1/streaming/override", None),
+        ]
+        for method, path, body in allowed:
+            r = await tv.request(method, path, headers=h, json=body)
+            assert r.status_code != 403, (method, path, r.text)
+
+
 async def test_api_token_revoke(api: Harness) -> None:
     await _first_boot(api)
     created = (
@@ -304,3 +375,35 @@ async def test_remember_me_controls_cookie_persistence(api: Harness) -> None:
     r = await api.client.post("/api/v1/auth/login", json=creds)
     assert r.status_code == 200
     assert "max-age" in refresh_attrs(r)
+
+
+def test_view_token_write_allowlist_is_exact() -> None:
+    # The live-view writes a TV may make, and nothing that merely resembles them.
+    from starlette.requests import Request
+
+    from eeper.api.dependencies import _view_allows
+
+    def req(method: str, path: str) -> Request:
+        return Request(
+            {"type": "http", "method": method, "path": path, "headers": [], "query_string": b""}
+        )
+
+    for method, path in [
+        ("GET", "/api/v1/anything"),
+        ("HEAD", "/api/v1/cameras"),
+        ("POST", "/api/v1/streaming/override"),
+        ("DELETE", "/api/v1/streaming/override"),
+        ("POST", "/api/v1/cameras/12/webrtc"),
+        ("POST", "/api/v1/audio/webrtc"),
+    ]:
+        assert _view_allows(req(method, path)), (method, path)
+    for method, path in [
+        ("PATCH", "/api/v1/streaming/override"),
+        ("POST", "/api/v1/streaming/settings"),
+        ("POST", "/api/v1/cameras/12/webrtc/x"),
+        ("POST", "/api/v1/cameras/x/webrtc"),
+        ("DELETE", "/api/v1/cameras/12"),
+        ("POST", "/api/v1/auth/totp/enroll"),
+        ("PUT", "/api/v1/audio/webrtc"),
+    ]:
+        assert not _view_allows(req(method, path)), (method, path)

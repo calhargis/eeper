@@ -2,14 +2,15 @@
 
 Registration validates the source against the RTSP contract (H.264, <=1080p) with
 ffprobe, stores it, and registers the stream in go2rtc. Management is admin-only;
-viewing (list/get/webrtc) is open to any authenticated household member so a
-viewer ('grandparent mode') can watch. Clients reach WebRTC only via this relay —
-go2rtc is never exposed directly.
+viewing (list/get/webrtc/hls) is open to any authenticated household member so a
+viewer ('grandparent mode') can watch. Clients reach WebRTC and HLS only via these
+relays — go2rtc is never exposed directly.
 """
 
 from __future__ import annotations
 
 import contextlib
+import re
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -195,3 +196,57 @@ async def camera_webrtc(
     except GatewayError as exc:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Stream is not available") from exc
     return Response(content=answer, media_type="application/sdp")
+
+
+# HLS, for players that cannot do WebRTC: the Apple TV app (AVPlayer). go2rtc serves the
+# stream as fMP4 HLS with AAC audio. This relay is the only way to reach it, and it forwards
+# only the four kinds of resource an HLS session is made of. go2rtc writes relative URLs
+# into its playlists, so every follow-up request from the player comes back under this
+# same prefix:
+#   stream.m3u8         master playlist -> go2rtc /api/stream.m3u8?src=cam{id}&mp4
+#   hls/playlist.m3u8   media playlist  -> go2rtc /api/hls/playlist.m3u8?id=...
+#   hls/init.mp4        init segment    -> go2rtc /api/hls/init.mp4?id=...
+#   hls/segment.m4s     media segment   -> go2rtc /api/hls/segment.m4s?id=...&n=...
+_HLS_SESSION_FILES = frozenset({"hls/playlist.m3u8", "hls/init.mp4", "hls/segment.m4s"})
+_HLS_PARAMS = {"id": re.compile(r"[A-Za-z0-9_-]{1,64}"), "n": re.compile(r"[0-9]{1,10}")}
+_HLS_NOT_FOUND = HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+
+
+@router.get("/{camera_id}/hls/{path:path}")
+async def camera_hls(
+    camera_id: int,
+    path: str,
+    request: Request,
+    user: CurrentUser,
+    session: SessionDep,
+    gateway: GatewayDep,
+) -> Response:
+    camera = await _owned_camera(camera_id, user, session)
+    if path == "stream.m3u8":
+        upstream = "stream.m3u8"
+        params = {"src": stream_name(camera.id), "mp4": ""}
+    elif path in _HLS_SESSION_FILES:
+        upstream = path
+        params = {}
+        for key, pattern in _HLS_PARAMS.items():
+            value = request.query_params.get(key)
+            if value is not None:
+                if not pattern.fullmatch(value):
+                    raise _HLS_NOT_FOUND
+                params[key] = value
+        if "id" not in params:
+            raise _HLS_NOT_FOUND
+    else:
+        raise _HLS_NOT_FOUND
+    try:
+        code, content_type, body = await gateway.hls(upstream, params)
+    except GatewayError as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Stream is not available") from exc
+    if upstream == "stream.m3u8" and (code != 200 or not body.lstrip().startswith(b"#EXTM3U")):
+        # No stream: presence gating removed it (go2rtc answers 404), or the camera is
+        # offline (go2rtc answers 200 with an EMPTY body when no source will start).
+        # /streaming/status says which.
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Stream is not available")
+    if code != 200:
+        raise _HLS_NOT_FOUND  # the HLS session expired; the player starts a new one
+    return Response(content=body, media_type=content_type, headers={"Cache-Control": "no-store"})

@@ -50,6 +50,8 @@ class CameraMonitor:
         self._health: dict[int, CameraHealth] = {}
         self._in_flight: set[int] = set()
         self._task: asyncio.Task[None] | None = None
+        # The source list this process last registered for each stream (see reconcile).
+        self._registered: dict[str, list[str]] = {}
 
     def get_health(self, camera_id: int) -> CameraHealth | None:
         return self._health.get(camera_id)
@@ -68,7 +70,8 @@ class CameraMonitor:
         control and the sustained-sound nudge, so it must reflect the merge."""
         return camera.has_audio or self.mic_available
 
-    async def register(self, camera: Camera) -> None:
+    def sources(self, camera: Camera) -> list[str]:
+        """The go2rtc source list for a camera's stream."""
         name = stream_name(camera.id)
         # Raw RTSP source first (serves H.264 + AAC to the recorder / audio
         # extractor). Audio for the browser comes from ONE of two mutually
@@ -81,12 +84,32 @@ class CameraMonitor:
         # Either way the audio source is deliberately audio-only: go2rtc serves the
         # WebRTC video from source 0 (raw copy), so the first frame never waits on
         # the audio to spin up.
+        #
+        # When there is audio, one more on-demand source transcodes that same audio to AAC
+        # for HLS (the Apple TV app), because HLS carries AAC but not Opus. With a host mic it
+        # reads the mic directly, so the TV hears the same room mic as the web app. This does
+        # not reintroduce the race above: go2rtc gives each consumer the first source whose
+        # codec it accepts, so WebRTC and the RTSP readers (recorder, insight) keep getting
+        # the Opus source. The AAC ffmpeg runs while an HLS player needs it, and also briefly
+        # when an earlier source is down and go2rtc tries the next one. (Checked on the Pi: an
+        # RTSP reader saw h264 + opus and started no transcoder.)
         sources = [camera.source_url]
         if self._settings.audio_source_url:
             sources.append(self._settings.audio_source_url)
+            aac_input = self._settings.audio_source_url
         elif camera.has_audio:
             sources.append(f"ffmpeg:{name}#audio=opus")
+            aac_input = name
+        else:
+            return sources
+        sources.append(f"ffmpeg:{aac_input}#audio=aac")
+        return sources
+
+    async def register(self, camera: Camera) -> None:
+        name = stream_name(camera.id)
+        sources = self.sources(camera)
         await self._gateway.add_stream(name, sources)
+        self._registered[name] = sources
 
     async def _enabled_cameras(self) -> list[Camera]:
         async with self._sessionmaker() as session:
@@ -135,9 +158,10 @@ class CameraMonitor:
         adapter is ON-DEMAND (adapters/README.md); an always-on adapter keeps capturing to
         nobody. The adapter process itself keeps running either way."""
         try:
-            existing = await self._gateway.stream_names()
+            registered = await self._gateway.registered_streams()
         except GatewayError:
-            existing = set()
+            registered = {}
+        existing = set(registered)
         cameras = await self._enabled_cameras()
 
         if streaming is None:
@@ -171,9 +195,20 @@ class CameraMonitor:
             except GatewayError:
                 _log.warning("could not register the host mic stream in gateway")
         for camera in cameras:
-            if stream_name(camera.id) not in existing:
+            name = stream_name(camera.id)
+            wanted = self.sources(camera)
+            current = registered.get(name)
+            # Register a stream that is missing, and re-register one whose sources are out of
+            # date: go2rtc keeps a stream's sources until it is replaced, so after an upgrade
+            # that changes them (such as adding the AAC source), a running go2rtc would
+            # otherwise keep the old list. Re-registering replaces the source list, which
+            # briefly restarts the stream, so it happens at most once per wanted list: if
+            # go2rtc ever reported sources in another form, this must not loop.
+            if current is None or (current != wanted and self._registered.get(name) != wanted):
                 try:
                     await self.register(camera)
+                    if current is not None:
+                        _log.info("updated the sources of camera %s in gateway", camera.id)
                 except GatewayError:
                     _log.warning("could not register camera %s in gateway", camera.id)
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Annotated
 
@@ -29,6 +30,30 @@ _UNAUTHENTICATED = HTTPException(
     status_code=status.HTTP_401_UNAUTHORIZED,
     detail="Not authenticated",
 )
+
+# A "view" token (the Apple TV app's) may watch and listen, and use "Start anyway". It acts
+# as the admin who created it, so without this check it could do everything the admin can
+# do outside the admin-only routes: re-enroll the admin's two-factor login, turn off alert
+# push, change push subscriptions. So it is held to reading (GET, HEAD) plus the few writes
+# that watching needs.
+VIEW_SCOPE = "view"
+_VIEW_WRITES = (
+    ("POST", re.compile(r"/api/v1/streaming/override")),
+    ("DELETE", re.compile(r"/api/v1/streaming/override")),
+    ("POST", re.compile(r"/api/v1/cameras/\d+/webrtc")),
+    ("POST", re.compile(r"/api/v1/audio/webrtc")),
+)
+_VIEW_ONLY = HTTPException(
+    status_code=status.HTTP_403_FORBIDDEN,
+    detail="This token can only watch and listen",
+)
+
+
+def _view_allows(request: Request) -> bool:
+    if request.method in ("GET", "HEAD"):
+        return True
+    path = request.url.path
+    return any(request.method == m and p.fullmatch(path) for m, p in _VIEW_WRITES)
 
 
 def _parse_scopes(scopes: str) -> list[str]:
@@ -69,7 +94,10 @@ async def get_current_user(
         if api_token is not None:
             user = await session.get(User, api_token.user_id)
             if user is not None:
-                request.state.api_token_scopes = _parse_scopes(api_token.scopes)
+                scopes = _parse_scopes(api_token.scopes)
+                if VIEW_SCOPE in scopes and ADMIN_SCOPE not in scopes and not _view_allows(request):
+                    raise _VIEW_ONLY
+                request.state.api_token_scopes = scopes
                 return user
 
     raise _UNAUTHENTICATED

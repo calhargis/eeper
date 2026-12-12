@@ -61,7 +61,25 @@ def _configure_logging() -> None:
         log.propagate = False
 
 
+class _QuietHLSAccess(logging.Filter):
+    """Keep successful HLS fetches out of the access log. An Apple TV playing a camera
+    fetches a playlist or a segment about three times a second, all night: logged, that is
+    tens of megabytes a day in `docker logs`, which compose does not rotate, and it buries
+    everything else. Failed HLS requests are still logged."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) >= 5:
+            path, status = args[2], args[4]
+            if isinstance(path, str) and "/hls/" in path and status in (200, "200"):
+                return False
+        return True
+
+
 _configure_logging()
+_access_log = logging.getLogger("uvicorn.access")
+if not any(isinstance(f, _QuietHLSAccess) for f in _access_log.filters):
+    _access_log.addFilter(_QuietHLSAccess())
 
 
 @asynccontextmanager
@@ -109,6 +127,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             await ingestor.stop()
             await worker.stop()
         await monitor.stop()
+        await gateway.aclose()
 
 
 app = FastAPI(
