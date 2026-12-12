@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Pre-fills the sign-in screen. Set EEPER_DEFAULT_HOST in Local.xcconfig. -->
+	<key>EeperDefaultHost</key>
+	<string>$(EEPER_DEFAULT_HOST)</string>
+	<!-- The player reads the stream from the app's own relay on localhost (plain HTTP that
+	     never leaves the device). Everything that leaves the device is HTTPS. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<!-- Keeps audio and picture-in-picture playing while another app is in front. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
+</dict>
+</plist>

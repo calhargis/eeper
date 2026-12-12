@@ -1,0 +1,210 @@
+import Foundation
+import Network
+
+/// A small HTTP server on the device's loopback interface that relays eeper's HLS stream to
+/// AVPlayer.
+///
+/// Why it exists: AVPlayer cannot add the API token to its requests, and it trusts only
+/// certificates the system trusts, while eeper's certificate comes from the install's own CA.
+/// So AVPlayer reads plain HTTP from `localhost`, which never leaves the device, and this relay
+/// fetches each request from eeper over HTTPS, pinned to eeper's CA and signed in with the
+/// token. Everything stays within public API, and nothing has to be installed on the TV.
+///
+/// The relay forwards only camera HLS paths, and only under a random per-launch prefix:
+/// another app on the same device could find the port, but not the prefix.
+public final class HLSProxy: @unchecked Sendable {
+    private let client: EeperClient
+    private let queue = DispatchQueue(label: "eeper.hls-relay")
+    private var listener: NWListener?
+    private let lock = NSLock()
+    private var boundPort: UInt16 = 0
+    let secret: String
+
+    public init(client: EeperClient, secret: String = HLSProxy.makeSecret()) {
+        self.client = client
+        self.secret = secret
+    }
+
+    public static func makeSecret() -> String {
+        (UUID().uuidString + UUID().uuidString).replacingOccurrences(of: "-", with: "").lowercased()
+    }
+
+    public var port: UInt16 {
+        lock.lock()
+        defer { lock.unlock() }
+        return boundPort
+    }
+
+    /// Starts listening on an ephemeral port on the loopback interface, and returns once it
+    /// is ready.
+    public func start() async throws {
+        let parameters = NWParameters.tcp
+        parameters.requiredInterfaceType = .loopback
+        parameters.allowLocalEndpointReuse = true
+        let listener = try NWListener(using: parameters)
+        listener.newConnectionHandler = { [weak self] connection in
+            self?.accept(connection)
+        }
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            let resumed = Once()
+            listener.stateUpdateHandler = { [weak self] state in
+                switch state {
+                case .ready:
+                    if let self, let port = listener.port?.rawValue {
+                        self.lock.lock()
+                        self.boundPort = port
+                        self.lock.unlock()
+                    }
+                    resumed.run { continuation.resume() }
+                case let .failed(error):
+                    resumed.run { continuation.resume(throwing: error) }
+                case .cancelled:
+                    resumed.run { continuation.resume(throwing: CancellationError()) }
+                default:
+                    break
+                }
+            }
+            listener.start(queue: queue)
+        }
+        keep(listener)
+    }
+
+    private func keep(_ listener: NWListener) {
+        lock.lock()
+        defer { lock.unlock() }
+        self.listener = listener
+    }
+
+    public func stop() {
+        lock.lock()
+        let listener = self.listener
+        self.listener = nil
+        lock.unlock()
+        listener?.cancel()
+    }
+
+    /// The URL AVPlayer plays for a camera.
+    public func streamURL(cameraID: Int) -> URL {
+        URL(string: "http://localhost:\(port)/\(secret)/cameras/\(cameraID)/hls/stream.m3u8")!
+    }
+
+    // MARK: connections
+
+    private func accept(_ connection: NWConnection) {
+        connection.start(queue: queue)
+        readHead(connection, buffer: Data())
+    }
+
+    private func readHead(_ connection: NWConnection, buffer: Data) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 16384) { [weak self] data, _, isComplete, error in
+            guard let self else {
+                connection.cancel()
+                return
+            }
+            var buffer = buffer
+            if let data { buffer.append(data) }
+            if let end = buffer.range(of: Data("\r\n\r\n".utf8)) {
+                self.handle(String(decoding: buffer[..<end.lowerBound], as: UTF8.self), on: connection)
+            } else if error != nil || isComplete || buffer.count > 16384 {
+                connection.cancel()
+            } else {
+                self.readHead(connection, buffer: buffer)
+            }
+        }
+    }
+
+    private func handle(_ head: String, on connection: NWConnection) {
+        guard let route = ProxyRoute(requestHead: head, secret: secret) else {
+            respond(connection, status: 404, contentType: "text/plain", body: Data("Not found".utf8), headOnly: false)
+            return
+        }
+        let client = self.client
+        Task {
+            do {
+                let (data, response) = try await client.relay(path: route.upstreamPath, query: route.query)
+                let contentType = response.value(forHTTPHeaderField: "Content-Type") ?? "application/octet-stream"
+                self.respond(connection, status: response.statusCode, contentType: contentType, body: data, headOnly: route.isHead)
+            } catch {
+                self.respond(connection, status: 502, contentType: "text/plain", body: Data("eeper is unreachable".utf8), headOnly: route.isHead)
+            }
+        }
+    }
+
+    private func respond(_ connection: NWConnection, status: Int, contentType: String, body: Data, headOnly: Bool) {
+        let reason = status == 200 ? "OK" : status == 404 ? "Not Found" : "Error"
+        var head = "HTTP/1.1 \(status) \(reason)\r\n"
+        head += "Content-Type: \(contentType)\r\n"
+        head += "Content-Length: \(body.count)\r\n"
+        head += "Cache-Control: no-store\r\n"
+        head += "Connection: close\r\n\r\n"
+        var out = Data(head.utf8)
+        if !headOnly { out.append(body) }
+        connection.send(content: out, completion: .contentProcessed { _ in connection.cancel() })
+    }
+}
+
+/// Which eeper path a relay request maps to, or nil when the relay must refuse it.
+///
+/// Accepted: `GET` or `HEAD` of `/<secret>/cameras/<digits>/hls/<path>`, where every path
+/// segment is plain ASCII letters, digits, `.`, `_` or `-` (never `.` or `..`), and the query
+/// holds only URL-safe characters. eeper's own route then allows just the four HLS files.
+struct ProxyRoute: Equatable {
+    let upstreamPath: String
+    let query: String?
+    let isHead: Bool
+
+    init?(requestHead: String, secret: String) {
+        guard let requestLine = requestHead.components(separatedBy: "\r\n").first else { return nil }
+        let parts = requestLine.split(separator: " ", omittingEmptySubsequences: false)
+        guard parts.count == 3, parts[2].hasPrefix("HTTP/1.") else { return nil }
+        guard parts[0] == "GET" || parts[0] == "HEAD" else { return nil }
+        let target = String(parts[1])
+        let pieces = target.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+        let path = String(pieces[0])
+        let query = pieces.count > 1 ? String(pieces[1]) : nil
+
+        let prefix = "/\(secret)/"
+        guard !secret.isEmpty, path.hasPrefix(prefix) else { return nil }
+        let rest = String(path.dropFirst(prefix.count))
+        guard Self.isCameraHLSPath(rest) else { return nil }
+        if let query, !query.unicodeScalars.allSatisfy(Self.queryCharacters.contains) { return nil }
+
+        upstreamPath = "api/v1/" + rest
+        self.query = (query?.isEmpty ?? true) ? nil : query
+        isHead = parts[0] == "HEAD"
+    }
+
+    private static let segmentCharacters = CharacterSet(
+        charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"
+    )
+    private static let queryCharacters = CharacterSet(
+        charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-=&"
+    )
+
+    static func isCameraHLSPath(_ path: String) -> Bool {
+        let segments = path.split(separator: "/", omittingEmptySubsequences: false)
+        guard segments.count >= 4,
+              segments[0] == "cameras",
+              !segments[1].isEmpty, segments[1].unicodeScalars.allSatisfy({ ("0" ... "9").contains($0) }),
+              segments[2] == "hls"
+        else { return false }
+        return segments[3...].allSatisfy { segment in
+            !segment.isEmpty && segment != "." && segment != ".."
+                && segment.unicodeScalars.allSatisfy(segmentCharacters.contains)
+        }
+    }
+}
+
+/// Runs a closure at most once, from any thread.
+private final class Once: @unchecked Sendable {
+    private let lock = NSLock()
+    private var done = false
+
+    func run(_ body: () -> Void) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !done else { return }
+        done = true
+        body()
+    }
+}
