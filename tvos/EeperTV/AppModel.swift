@@ -26,6 +26,8 @@ final class AppModel: ObservableObject {
     /// Changes on every sign-in attempt and on sign-out. Work that finds a different value
     /// after an await was overtaken (by sign-out or a newer attempt) and must not change state.
     private var generation = 0
+    /// A relay restart is running; a second one would only make the player reload twice.
+    private var restartingRelay = false
 
     /// eeper's local CA, built into the app (tvos/README.md says how to add it).
     let anchors: [SecCertificate] = {
@@ -101,20 +103,36 @@ final class AppModel: ObservableObject {
         phase = .setup
     }
 
-    /// The app came to the front.
+    /// The app came to the front. The relay is checked, because the system can take back
+    /// the socket of a suspended app without telling it.
     func becameActive() async {
         guard phase == .main else { return }
         if client == nil {
             await retry()
-        } else {
-            if proxy == nil { await restartRelay() }
-            await refreshStatus()
+            return
         }
+        let relayAnswers = await proxy?.isAnswering() ?? false
+        if !relayAnswers { await restartRelay() }
+        await refreshStatus()
     }
 
     func select(_ cameraID: Int) {
         selectedCameraID = cameraID
         UserDefaults.standard.set(cameraID, forKey: "camera")
+    }
+
+    /// The camera chosen in the menu when it is in the list, else the one showing, else the first.
+    private func pickCamera() {
+        let remembered = UserDefaults.standard.object(forKey: "camera") as? Int
+        let pick: Int?
+        if let remembered, cameras.contains(where: { $0.id == remembered }) {
+            pick = remembered
+        } else if cameras.contains(where: { $0.id == selectedCameraID }) {
+            pick = selectedCameraID
+        } else {
+            pick = cameras.first?.id
+        }
+        if pick != selectedCameraID { selectedCameraID = pick }
     }
 
     private func connect(url: URL, token: String, isNewSignIn: Bool) async {
@@ -140,8 +158,7 @@ final class AppModel: ObservableObject {
             self.client = client
             self.proxy = proxy
             self.cameras = cameras
-            let remembered = UserDefaults.standard.integer(forKey: "camera")
-            selectedCameraID = (cameras.first { $0.id == remembered } ?? cameras.first)?.id
+            pickCamera()
             message = nil
             phase = .main
             startPolling()
@@ -155,8 +172,9 @@ final class AppModel: ObservableObject {
             message = Self.describe(error)
             // A saved sign-in that cannot reach eeper right now (Tailscale still starting,
             // the Pi rebooting) stays signed in, offers Try again, and retries by itself.
+            // With a client already signed in (a failed Try again), its polling goes on.
             phase = isNewSignIn ? .setup : .main
-            if !isNewSignIn { retryLater() }
+            if !isNewSignIn, self.client == nil { retryLater() }
         }
     }
 
@@ -180,7 +198,9 @@ final class AppModel: ObservableObject {
     /// Replaces a relay that failed (or never started) with a new one on a new port. The
     /// player follows, because `streamURL` changes.
     private func restartRelay() async {
-        guard let client else { return }
+        guard let client, !restartingRelay else { return }
+        restartingRelay = true
+        defer { restartingRelay = false }
         let attempt = generation
         proxy?.stop()
         proxy = nil
@@ -204,12 +224,16 @@ final class AppModel: ObservableObject {
     /// "Start anyway": stream for 30 minutes although the crib reads empty.
     func startAnyway() async {
         guard let client, !busy else { return }
+        let attempt = generation
         busy = true
-        defer { busy = false }
+        defer { if attempt == generation { busy = false } }
         do {
-            status = try await client.startAnyway()
+            let status = try await client.startAnyway()
+            guard attempt == generation else { return }
+            self.status = status
             message = nil
         } catch {
+            guard attempt == generation else { return }
             message = Self.describe(error)
         }
     }
@@ -238,20 +262,21 @@ final class AppModel: ObservableObject {
             }
             guard attempt == generation else { return }
             if cameras != self.cameras { self.cameras = cameras }
-            if !cameras.contains(where: { $0.id == selectedCameraID }) {
-                selectedCameraID = cameras.first?.id
-            }
+            pickCamera()
             self.status = status
             message = nil
         } catch EeperError.unauthorized {
             guard attempt == generation else { return }
             signOut()
             message = EeperError.unauthorized.errorDescription
+            return
         } catch {
             // Sign-out or a new sign-in cancelled this poll: not an error to show.
             guard attempt == generation, !Task.isCancelled else { return }
             message = Self.describe(error)
         }
+        // A relay that could not be restarted is tried again on every poll.
+        if proxy == nil, self.client === client, attempt == generation { await restartRelay() }
     }
 
     private static func describe(_ error: Error) -> String {

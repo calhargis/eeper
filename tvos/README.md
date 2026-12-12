@@ -29,7 +29,7 @@ Run these from the repository root.
    Set `EEPER_DEVELOPMENT_TEAM` to your team ID, which Xcode shows under Settings, Accounts.
    Set `EEPER_DEFAULT_HOST` to your eeper address without `https://`.
    Set `EEPER_BUNDLE_ID` to an ID of your own, such as `com.yourname.eeper.tv`. A bundle ID
-   belongs to one developer team, and the default one is already taken.
+   belongs to one developer team, and the default one belongs to the eeper author's team.
 
 2. Put your eeper install's certificate authority into the app:
 

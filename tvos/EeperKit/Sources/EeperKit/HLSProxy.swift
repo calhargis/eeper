@@ -60,15 +60,17 @@ public final class HLSProxy: @unchecked Sendable {
             listener.stateUpdateHandler = { [weak self] state in
                 switch state {
                 case .ready:
-                    if let self, let port = listener.port?.rawValue {
-                        self.lock.lock()
-                        self.boundPort = port
-                        self.lock.unlock()
-                    }
+                    // Kept in the same step as the port, so a failure right after this is
+                    // seen by lost() as the current listener.
+                    self?.keep(listener)
                     resumed.run { continuation.resume() }
-                case let .failed(error):
-                    let duringStart = resumed.run { continuation.resume(throwing: error) }
-                    if !duringStart { self?.lost(listener) }
+                case let .failed(error), let .waiting(error):
+                    // A loopback listener that waits has nothing to wait for: treat it as failed.
+                    if resumed.run({ continuation.resume(throwing: error) }) {
+                        listener.cancel()
+                    } else {
+                        self?.lost(listener)
+                    }
                 case .cancelled:
                     resumed.run { continuation.resume(throwing: CancellationError()) }
                 default:
@@ -77,13 +79,30 @@ public final class HLSProxy: @unchecked Sendable {
             }
             listener.start(queue: queue)
         }
-        keep(listener)
     }
 
     private func keep(_ listener: NWListener) {
         lock.lock()
         defer { lock.unlock() }
         self.listener = listener
+        boundPort = listener.port?.rawValue ?? 0
+    }
+
+    /// Whether the relay still answers on its port. The system can take back the socket of a
+    /// suspended app without a state change, so the app checks this when it comes back.
+    public func isAnswering() async -> Bool {
+        guard port != 0 else { return false }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 2
+        let session = URLSession(configuration: configuration)
+        defer { session.finishTasksAndInvalidate() }
+        do {
+            // The relay answers 404 to any path without its prefix, without calling eeper.
+            let (_, response) = try await session.data(from: URL(string: "http://127.0.0.1:\(port)/")!)
+            return (response as? HTTPURLResponse)?.statusCode == 404
+        } catch {
+            return false
+        }
     }
 
     /// The listener failed after it was ready.

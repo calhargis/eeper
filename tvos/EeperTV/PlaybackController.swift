@@ -7,7 +7,10 @@ import Foundation
 /// have advanced within the last few seconds. A stalled or failed stream shows
 /// "Reconnecting" and is reloaded with a growing delay (2 s up to 30 s). The web app's
 /// LIVE badge once stayed on over a frozen picture; this is built so that cannot happen.
-/// A pause by the viewer (Siri Remote or picture-in-picture) shows "Paused" and is left alone.
+///
+/// A pause by the viewer (Siri Remote or picture-in-picture) shows "Paused" and is left
+/// alone. Any other pause (an audio interruption, the app going to the background) is
+/// handled like a stall, and coming back to the front always returns to the live picture.
 @MainActor
 final class PlaybackController: ObservableObject {
     enum State: Equatable {
@@ -29,6 +32,24 @@ final class PlaybackController: ObservableObject {
     private var retryDelay: TimeInterval = 2
     private var retryTask: Task<Void, Never>?
     private var watchdog: Timer?
+    /// The viewer paused the player. Pauses by the system do not count.
+    private var viewerPaused = false
+    private var rateObserver: NSObjectProtocol?
+
+    init() {
+        rateObserver = NotificationCenter.default.addObserver(
+            forName: AVPlayer.rateDidChangeNotification,
+            object: player,
+            queue: .main
+        ) { [weak self] note in
+            let reason = note.userInfo?[AVPlayer.rateDidChangeReasonKey] as? AVPlayer.RateDidChangeReason
+            Task { @MainActor in self?.rateChanged(reason) }
+        }
+    }
+
+    deinit {
+        if let rateObserver { NotificationCenter.default.removeObserver(rateObserver) }
+    }
 
     func play(_ url: URL) {
         if self.url == url, state != .idle { return }
@@ -41,12 +62,15 @@ final class PlaybackController: ObservableObject {
         startWatchdog()
     }
 
-    /// Back in front: tvOS pauses video in the background (without picture-in-picture), and a
-    /// monitor should show the live picture again, not wait for a press of Play.
+    /// Back in front: show the live picture. tvOS pauses video in the background (without
+    /// picture-in-picture), and a monitor should not wait for a press of Play. This looks at
+    /// the player, not at `state`, because the app can be suspended before the watchdog sees
+    /// the pause. A picture that is still playing (picture-in-picture) is left alone.
     func resumeLive() {
-        guard url != nil, state == .paused else { return }
+        guard url != nil, player.timeControlStatus == .paused else { return }
         retryTask?.cancel()
         retryTask = nil
+        retryDelay = 2
         state = .connecting
         load()
     }
@@ -64,9 +88,17 @@ final class PlaybackController: ObservableObject {
     private func load() {
         guard let url else { return }
         player.replaceCurrentItem(with: AVPlayerItem(url: url))
+        viewerPaused = false
         player.play()
         loadedAt = Date()
         lastPosition = -1
+    }
+
+    /// Only a pause asked for through the player (the viewer's Play/Pause) counts as the
+    /// viewer's. The reason is read with the current rate, so a late notice cannot leave a
+    /// stale pause behind after the player plays again.
+    private func rateChanged(_ reason: AVPlayer.RateDidChangeReason?) {
+        viewerPaused = player.rate == 0 && reason == .setRateCalled && player.currentItem != nil
     }
 
     private func startWatchdog() {
@@ -84,9 +116,8 @@ final class PlaybackController: ObservableObject {
             scheduleReload()
             return
         }
-        // Paused by the viewer (a failed item also pauses, but that was handled above).
-        if player.timeControlStatus == .paused {
-            if state == .live || state == .reconnecting { state = .paused }
+        if viewerPaused {
+            state = .paused
             lastProgress = now
             return
         }

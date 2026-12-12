@@ -75,22 +75,36 @@ final class HLSProxyTests: XCTestCase {
         }
     }
 
-    /// A relay that is dropped without stop() must not keep its port open.
+    /// A relay that is dropped without stop() must not keep its port open. (An orphaned
+    /// listener accepts the connection and never answers, so a timeout does not count.)
     func testDroppedRelayStopsListening() async throws {
         var other: HLSProxy? = HLSProxy(client: StubServer.client(), secret: "s3cret")
         try await other?.start()
         let port = try XCTUnwrap(other?.port)
         other = nil
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 2
+        let quick = URLSession(configuration: configuration)
         let url = URL(string: "http://127.0.0.1:\(port)/s3cret/cameras/1/hls/stream.m3u8")!
-        var refused = false
-        for _ in 0 ..< 20 where !refused {
+        var code: URLError.Code?
+        for _ in 0 ..< 20 where code != .cannotConnectToHost {
             do {
-                _ = try await local.data(from: url)
-                try await Task.sleep(for: .milliseconds(50))
+                _ = try await quick.data(from: url)
+                code = nil
             } catch {
-                refused = true
+                code = (error as? URLError)?.code
             }
+            if code != .cannotConnectToHost { try await Task.sleep(for: .milliseconds(50)) }
         }
-        XCTAssertTrue(refused, "the dropped relay still answers")
+        XCTAssertEqual(code, .cannotConnectToHost, "the dropped relay still holds its port")
+    }
+
+    func testIsAnsweringUntilStopped() async {
+        let answering = await proxy.isAnswering()
+        XCTAssertTrue(answering)
+        XCTAssertTrue(StubServer.requests.isEmpty, "the self-test must not reach eeper")
+        proxy.stop()
+        let afterStop = await proxy.isAnswering()
+        XCTAssertFalse(afterStop)
     }
 }

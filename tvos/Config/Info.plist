@@ -5,7 +5,7 @@
 	<!-- Pre-fills the sign-in screen. Set EEPER_DEFAULT_HOST in Local.xcconfig. -->
 	<key>EeperDefaultHost</key>
 	<string>$(EEPER_DEFAULT_HOST)</string>
-	<!-- The player reads the stream from the app's own relay on localhost (plain HTTP that
+	<!-- The player reads the stream from the app's own relay on 127.0.0.1 (plain HTTP that
 	     never leaves the device). Everything that leaves the device is HTTPS. -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
