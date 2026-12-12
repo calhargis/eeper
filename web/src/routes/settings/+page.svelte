@@ -36,6 +36,7 @@
     type Hsl,
     type Theme,
   } from '$lib/theme';
+  import TvAccess from '$lib/TvAccess.svelte';
 
   let ready = $state(false);
   let user = $state<User | null>(null);
@@ -487,6 +488,8 @@
         {#if gateErr}<p class="pw-err" role="alert" data-testid="gating-error">{gateErr}</p>{/if}
       </section>
     {/if}
+
+    <TvAccess />
 
     <section class="card">
       <h2>Manage</h2>

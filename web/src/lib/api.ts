@@ -409,6 +409,40 @@ export async function updateStreamGating(enabled: boolean): Promise<StreamGating
   return (await res.json()) as StreamGating;
 }
 
+export type ApiToken = {
+  id: number;
+  name: string;
+  scopes: string[];
+  created_at: string;
+  last_used_at: string | null;
+  revoked: boolean;
+};
+
+/** Admin-only: the signed-in admin's API tokens. The Apple TV app signs in with one. */
+export async function fetchApiTokens(): Promise<ApiToken[]> {
+  const res = await api('/tokens');
+  if (!res.ok) throw new Error(await detail(res, 'Could not load TV access.'));
+  return (await res.json()) as ApiToken[];
+}
+
+/** Admin-only: create a token for a TV. It carries the "view" scope only, which the server
+ * holds to reading plus "Start anyway", so it can watch and listen but not change settings
+ * or the account. The plaintext token is in this response and never again. */
+export async function createTvToken(name: string): Promise<ApiToken & { token: string }> {
+  const res = await api('/tokens', {
+    method: 'POST',
+    body: JSON.stringify({ name, scopes: ['view'] }),
+  });
+  if (!res.ok) throw new Error(await detail(res, 'Could not create the token.'));
+  return (await res.json()) as ApiToken & { token: string };
+}
+
+/** Admin-only: revoke a token. The TV using it is signed out on its next request. */
+export async function revokeApiToken(id: number): Promise<void> {
+  const res = await api(`/tokens/${id}`, { method: 'DELETE' });
+  if (!res.ok) throw new Error(await detail(res, 'Could not revoke the token.'));
+}
+
 /** "Start anyway" — any member may watch an empty crib on purpose. */
 export async function startStreamAnyway(minutes = 30): Promise<StreamGating> {
   const res = await api('/streaming/override', {

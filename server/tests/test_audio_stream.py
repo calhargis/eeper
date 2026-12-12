@@ -23,16 +23,22 @@ ADMIN_USER, ADMIN_PW = "admin", "correct horse battery staple"
 class _FakeGateway:
     """Captures the streams the monitor registers (mirrors Go2rtcClient's surface)."""
 
-    def __init__(self, existing: tuple[str, ...] = ()) -> None:
-        self.streams: dict[str, list[str]] = {}
-        self._existing: set[str] = set(existing)
+    def __init__(self, reported: dict[str, list[str]] | None = None) -> None:
+        self.streams: dict[str, list[str]] = {}  # what the monitor registered
+        self.adds = 0
+        # What go2rtc reports back. `sticky` makes it keep reporting the original sources
+        # whatever is registered, like a go2rtc that wrote sources in another form.
+        self.reported: dict[str, list[str]] = dict(reported or {})
+        self.sticky = False
 
     async def add_stream(self, name: str, sources: list[str]) -> None:
         self.streams[name] = sources
-        self._existing.add(name)
+        self.adds += 1
+        if not self.sticky or name not in self.reported:
+            self.reported[name] = sources
 
-    async def stream_names(self) -> set[str]:
-        return set(self._existing)
+    async def registered_streams(self) -> dict[str, list[str]]:
+        return {name: list(sources) for name, sources in self.reported.items()}
 
 
 def _settings(**kw: object) -> Settings:
@@ -63,7 +69,8 @@ async def test_register_merges_the_mic_as_camera_audio() -> None:
     gw = _FakeGateway()
     mon = _monitor(gw, _settings(audio_source_url=MIC))
     await mon.register(_camera(has_audio=False))
-    assert gw.streams["cam1"] == ["rtsp://cam:8554/cam", MIC]  # video + merged mic
+    # video + merged mic, plus an on-demand AAC transcode of that mic for HLS (Apple TV)
+    assert gw.streams["cam1"] == ["rtsp://cam:8554/cam", MIC, f"ffmpeg:{MIC}#audio=aac"]
 
 
 async def test_register_prefers_the_mic_over_camera_native_audio() -> None:
@@ -72,7 +79,7 @@ async def test_register_prefers_the_mic_over_camera_native_audio() -> None:
     gw = _FakeGateway()
     mon = _monitor(gw, _settings(audio_source_url=MIC))
     await mon.register(_camera(has_audio=True))
-    assert gw.streams["cam1"] == ["rtsp://cam:8554/cam", MIC]
+    assert gw.streams["cam1"] == ["rtsp://cam:8554/cam", MIC, f"ffmpeg:{MIC}#audio=aac"]
     assert "ffmpeg:cam1#audio=opus" not in gw.streams["cam1"]
 
 
@@ -80,14 +87,18 @@ async def test_register_without_mic_keeps_camera_audio_transcode() -> None:
     gw = _FakeGateway()
     mon = _monitor(gw, _settings())  # no mic
     await mon.register(_camera(has_audio=True))
-    assert gw.streams["cam1"] == ["rtsp://cam:8554/cam", "ffmpeg:cam1#audio=opus"]
+    assert gw.streams["cam1"] == [
+        "rtsp://cam:8554/cam",
+        "ffmpeg:cam1#audio=opus",
+        "ffmpeg:cam1#audio=aac",
+    ]
 
 
 async def test_register_video_only_without_mic_has_no_audio_source() -> None:
     gw = _FakeGateway()
     mon = _monitor(gw, _settings())
     await mon.register(_camera(has_audio=False))
-    assert gw.streams["cam1"] == ["rtsp://cam:8554/cam"]
+    assert gw.streams["cam1"] == ["rtsp://cam:8554/cam"]  # no audio: no AAC transcode either
 
 
 # ── effective audio + standalone mic stream ──────────────────────────────────
@@ -160,3 +171,46 @@ async def test_audio_webrtc_404_when_no_mic(api: Harness) -> None:
         "/api/v1/audio/webrtc", content="v=0", headers={"content-type": "application/sdp"}
     )
     assert r.status_code == 404, r.text  # guarded before the gateway is ever touched
+
+
+# ── keeping go2rtc's source lists current ────────────────────────────────────
+
+
+def _one_camera(mon: CameraMonitor) -> None:
+    async def _cameras() -> list[Camera]:
+        return [_camera(has_audio=False)]
+
+    mon._enabled_cameras = _cameras  # type: ignore[method-assign]
+
+
+async def test_reconcile_updates_a_stream_registered_with_old_sources() -> None:
+    # After an upgrade that adds a source (the AAC transcode), a running go2rtc still holds
+    # the old list. Reconcile replaces it, or the Apple TV would play with no sound.
+    gw = _FakeGateway(reported={"cam1": ["rtsp://cam:8554/cam", MIC]})
+    mon = _monitor(gw, _settings(audio_source_url=MIC))
+    _one_camera(mon)
+    await mon.reconcile(streaming=True)
+    assert gw.streams["cam1"] == ["rtsp://cam:8554/cam", MIC, f"ffmpeg:{MIC}#audio=aac"]
+
+
+async def test_reconcile_leaves_a_current_stream_alone() -> None:
+    # Re-registering restarts the stream, so a stream that is already right is not touched.
+    current = ["rtsp://cam:8554/cam", MIC, f"ffmpeg:{MIC}#audio=aac"]
+    gw = _FakeGateway(reported={"cam1": current, "mic": [MIC]})
+    mon = _monitor(gw, _settings(audio_source_url=MIC))
+    _one_camera(mon)
+    await mon.reconcile(streaming=True)
+    await mon.reconcile(streaming=True)
+    assert gw.adds == 0
+
+
+async def test_reconcile_updates_sources_at_most_once() -> None:
+    # If go2rtc kept reporting the sources differently from how they were registered, a
+    # naive comparison would re-register (and restart the stream) on every tick.
+    gw = _FakeGateway(reported={"cam1": ["rtsp://cam:8554/cam", MIC], "mic": [MIC]})
+    gw.sticky = True
+    mon = _monitor(gw, _settings(audio_source_url=MIC))
+    _one_camera(mon)
+    for _ in range(3):
+        await mon.reconcile(streaming=True)
+    assert gw.adds == 1

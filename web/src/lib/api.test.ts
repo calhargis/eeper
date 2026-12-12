@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchStatus } from './api';
+import { createTvToken, fetchStatus } from './api';
 
 // A bare fetch() has no timeout, so a request on a connection that died without closing —
 // routine on a phone that slept or switched Wi-Fi/cellular/VPN — never settles: it neither
@@ -61,5 +61,24 @@ describe('API request timeouts', () => {
     const { api } = await import('./api');
     await api('/system/status', { signal: own.signal });
     expect(seen?.signal).toBe(own.signal);
+  });
+});
+
+describe('TV tokens', () => {
+  it('creates a TV token with the view scope only, never admin', async () => {
+    let body: unknown;
+    globalThis.fetch = vi.fn((_url: unknown, init?: RequestInit) => {
+      body = JSON.parse(String(init?.body));
+      return Promise.resolve(
+        new Response(
+          '{"id":1,"name":"Apple TV","scopes":["view"],"created_at":"x","last_used_at":null,"revoked":false,"token":"t"}',
+          { status: 201 },
+        ),
+      );
+    }) as unknown as typeof fetch;
+
+    await createTvToken('Apple TV');
+    // A token with the admin scope could change settings from a TV that anyone can pick up.
+    expect(body).toEqual({ name: 'Apple TV', scopes: ['view'] });
   });
 });
