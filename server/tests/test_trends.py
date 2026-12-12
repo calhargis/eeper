@@ -274,7 +274,7 @@ async def test_compression_preserves_query_results(sm: async_sessionmaker[AsyncS
     )
 
     async with sm() as s:
-        compressed = (
+        compressed: int = (
             await s.execute(
                 text(
                     "SELECT count(*) FROM timescaledb_information.chunks "

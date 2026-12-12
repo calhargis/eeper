@@ -5,7 +5,7 @@
 # Third-party dependencies only, in their own stage. This stage reads nothing but
 # pyproject.toml, so a code-only change reuses it from the build cache. Before this split,
 # every code change reinstalled every package: 6+ minutes of an update on a Pi 4.
-FROM python:3.12-slim-bookworm@sha256:8a7e7cc04fd3e2bd787f7f24e22d5d119aa590d429b50c95dfe12b3abe52f48b AS deps
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS deps
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PIP_NO_CACHE_DIR=1 \
     PATH="/opt/venv/bin:$PATH"
@@ -32,7 +32,7 @@ RUN pip install --no-deps . \
            /opt/venv/lib/python3.12/site-packages/eeper-*.dist-info /stage/
 
 # ─── runtime ───────────────────────────────────────────────────────────────
-FROM python:3.12-slim-bookworm@sha256:8a7e7cc04fd3e2bd787f7f24e22d5d119aa590d429b50c95dfe12b3abe52f48b AS runtime
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS runtime
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PATH="/opt/venv/bin:$PATH" \

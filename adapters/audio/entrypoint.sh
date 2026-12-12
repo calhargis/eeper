@@ -46,6 +46,7 @@ api: no
 metrics: no
 pprof: no
 playback: no
+moq: no
 paths:
   ${RTSP_PATH}:
 EOF

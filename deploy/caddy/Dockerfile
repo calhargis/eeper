@@ -2,7 +2,7 @@
 # zero Linux capabilities. Caddy binds unprivileged ports 8080/8443 inside the
 # container; compose maps host 80/443 onto them. The file capability is stripped
 # because a file-capability binary can't exec under no-new-privileges.
-FROM caddy:2-alpine@sha256:5f5c8640aae01df9654968d946d8f1a56c497f1dd5c5cda4cf95ab7c14d58648
+FROM caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
 
 # Config autosave goes onto the writable /data volume so rootfs stays read-only.
 ENV XDG_CONFIG_HOME=/data/config

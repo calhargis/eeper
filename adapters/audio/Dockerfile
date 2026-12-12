@@ -5,14 +5,14 @@
 # Multi-arch (amd64 + arm64). Base images pinned by digest (Renovate).
 
 # ── fetch mediamtx (throwaway stage; keeps curl/tar out of the runtime layer) ──
-FROM debian:bookworm-slim@sha256:60eac759739651111db372c07be67863818726f754804b8707c90979bda511df AS fetch
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS fetch
 ARG TARGETARCH
-ARG MEDIAMTX_VERSION=1.19.2
+ARG MEDIAMTX_VERSION=1.21.4
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl \
  && case "$TARGETARCH" in \
-      amd64) sha=f9c601cc303ceca8fad2883917b022882672c5bc56311e92dbceb16e5f20c60c ;; \
-      arm64) sha=562f419912a8668c18216a9e8c95359ec82fbb754e4a44e2953ef62b98eec688 ;; \
+      amd64) sha=be0c05d9c8af8338116977e7f1c3fcb409fbf882075e5ab075cf8baad76a59d2 ;; \
+      arm64) sha=47784081da54c0608ea4dc359f5cfb19880209434769c532b3ed3a67ea99c29d ;; \
       *) echo "unsupported TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
     esac \
  && url="https://github.com/bluenviron/mediamtx/releases/download/v${MEDIAMTX_VERSION}/mediamtx_v${MEDIAMTX_VERSION}_linux_${TARGETARCH}.tar.gz" \
@@ -21,7 +21,7 @@ RUN apt-get update \
  && tar -xzf /tmp/mediamtx.tgz -C /usr/local/bin mediamtx
 
 # ── runtime ───────────────────────────────────────────────────────────────────
-FROM debian:bookworm-slim@sha256:60eac759739651111db372c07be67863818726f754804b8707c90979bda511df
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 # Cache-bust for the apt layer: bump this date when a base package gets a CVE fix but
 # the pinned base digest hasn't rotated, so the gha build cache rebuilds this layer and
 # pulls the patched package instead of reusing a stale one.

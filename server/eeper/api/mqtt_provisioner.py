@@ -53,7 +53,7 @@ class MqttProvisioner:
 
     def _run(self, commands: list[dict[str, object]]) -> None:
         """Publish a dynsec command batch and raise if any command errors."""
-        responses: queue.Queue[bytes] = queue.Queue()
+        responses: queue.Queue[bytes | bytearray] = queue.Queue()
         subscribed = threading.Event()
         client = mqtt.Client(CallbackAPIVersion.VERSION2)
         client.username_pw_set(self._user, self._pw)

@@ -34,6 +34,7 @@ api: no
 metrics: no
 pprof: no
 playback: no
+moq: no
 paths:
   cam:
     source: rpiCamera
