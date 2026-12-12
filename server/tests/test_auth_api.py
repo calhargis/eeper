@@ -263,7 +263,8 @@ async def test_api_token_last_used_is_written_at_most_once_a_minute(api: Harness
 
     async def last_used() -> str | None:
         tokens = (await api.client.get("/api/v1/tokens")).json()
-        return next(t["last_used_at"] for t in tokens if t["id"] == created["id"])
+        value: str | None = next(t["last_used_at"] for t in tokens if t["id"] == created["id"])
+        return value
 
     t0 = api.clock["now"]
     async with api.fresh() as tv:
