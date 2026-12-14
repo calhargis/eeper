@@ -121,7 +121,10 @@ async def test_describe_gives_up_on_refusal_silence_or_a_bad_url() -> None:
         assert await describe_parameter_sets(f"rtsp://127.0.0.1:{_port(server)}/cam", 2) is None
 
     async def silent(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        await asyncio.sleep(5)
+        # Never answers; closes once the client gave up (on Python 3.12 the server's
+        # wait_closed waits for every open connection).
+        await reader.read()
+        writer.close()
 
     quiet = await asyncio.start_server(silent, "127.0.0.1", 0)
     async with quiet:
