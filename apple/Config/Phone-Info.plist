@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>eeper</string>
+	<!-- Pre-fills the sign-in screen. Set EEPER_DEFAULT_HOST in Local.xcconfig. -->
+	<key>EeperDefaultHost</key>
+	<string>$(EEPER_DEFAULT_HOST)</string>
+	<!-- The player reads the stream from the app's own relay on 127.0.0.1 (plain HTTP that
+	     never leaves the device). Everything that leaves the device is HTTPS. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+		<!-- eeper on a Raspberry Pi 4 negotiates TLS 1.3 with ChaCha20-Poly1305 (the Pi has no
+		     AES instructions), and ATS's forward-secrecy cipher check refuses that cipher.
+		     Requiring TLS 1.3 keeps forward secrecy, because every TLS 1.3 cipher has it. -->
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>ts.net</key>
+			<dict>
+				<key>NSIncludesSubdomains</key>
+				<true/>
+				<key>NSExceptionRequiresForwardSecrecy</key>
+				<false/>
+				<key>NSExceptionMinimumTLSVersion</key>
+				<string>TLSv1.3</string>
+			</dict>
+		</dict>
+	</dict>
+	<!-- Keeps the room sound and picture-in-picture playing while the screen is locked or
+	     another app is in front. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
+	<!-- A plain launch screen, in the system's dark background. -->
+	<key>UILaunchScreen</key>
+	<dict/>
+	<!-- The app has only the web app's dark palette. -->
+	<key>UIUserInterfaceStyle</key>
+	<string>Dark</string>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+</dict>
+</plist>

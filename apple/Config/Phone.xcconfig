@@ -1,0 +1,6 @@
+// Build settings for the iPhone and iPad app. Everything shared with the Apple TV app,
+// and the include of your own Local.xcconfig, is in Base.xcconfig.
+
+#include "Base.xcconfig"
+
+PRODUCT_BUNDLE_IDENTIFIER = $(EEPER_IOS_BUNDLE_ID)

@@ -1,7 +1,7 @@
 name: apple
 
-# Apple TV app (apple/). Path-filtered like firmware.yml — macOS runners are slow,
-# so this only runs when the app or this workflow changes.
+# Apple TV and iPhone apps (apple/). Path-filtered like firmware.yml — macOS runners are
+# slow, so this only runs when the apps or this workflow change.
 on:
   pull_request:
     paths: ['apple/**', '.github/workflows/apple.yml']
@@ -33,8 +33,9 @@ jobs:
             exit 1
           fi
 
-      # EeperKit also builds for macOS, so its tests need no simulator.
-      - name: EeperKit tests (macOS)
+      # The package also builds for macOS, so its tests need no simulator. The EeperUI
+      # tests compare the apps' safety wording and colors with web/src.
+      - name: EeperKit and EeperUI tests (macOS)
         run: swift test --package-path apple/EeperKit
 
       - name: EeperKit build (iOS Simulator)
@@ -45,3 +46,6 @@ jobs:
       # exists, and the build does not need the CA file, so a clean checkout compiles.
       - name: EeperTV build (tvOS, unsigned)
         run: xcodebuild -project apple/Eeper.xcodeproj -scheme EeperTV -destination 'generic/platform=tvOS' CODE_SIGNING_ALLOWED=NO build
+
+      - name: EeperPhone build (iOS Simulator, unsigned)
+        run: xcodebuild -project apple/Eeper.xcodeproj -scheme EeperPhone -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build

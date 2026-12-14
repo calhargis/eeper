@@ -1,10 +1,14 @@
-// Build settings for the Apple TV app. Values that belong to one person (your Apple
+// Build settings for the Apple apps. Values that belong to one person (your Apple
 // developer team, your eeper address) go in Local.xcconfig next to this file. Git ignores
 // it; copy Local.xcconfig.example to start.
+//
+// The Apple TV app uses this file as it is. The iPhone app uses Phone.xcconfig, which
+// includes this file and takes its bundle ID from EEPER_IOS_BUNDLE_ID.
 
 EEPER_DEVELOPMENT_TEAM =
 EEPER_DEFAULT_HOST =
 EEPER_BUNDLE_ID = io.github.calhargis.eeper.tv
+EEPER_IOS_BUNDLE_ID = io.github.calhargis.eeper
 
 #include? "Local.xcconfig"
 
