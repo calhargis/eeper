@@ -149,6 +149,8 @@ Each device should have its own token, so that you can revoke one without the ot
 - The sound stops when the crib reads empty and eeper turns the camera off. iOS then puts
   the app to sleep, so the sound does not come back by itself. Open the app again. The same
   happens when the stream is lost for more than a short time while the phone is locked.
+- A call, or another app's sound, pauses eeper's sound. It comes back when iOS says the
+  other sound has ended. If it does not, press Play on the lock screen or open the app.
 - No notifications yet. Until the app has them, add the web app to the Home Screen and turn
   on Notifications on its Tonight view.
 - AirPlay is off, because another device cannot play this phone's stream address.

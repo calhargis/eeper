@@ -30,21 +30,32 @@ the iOS version.
 4. **Locked screen, 10 minutes.** Lock the iPhone and listen for 10 minutes.
    **Pass:** the sound does not stop. The lock screen shows **eeper – _camera name_**. Pause
    stops the sound, and Play starts it again.
-5. **Picture-in-picture.** Unlock, and go to the Home Screen while the camera plays.
+5. **Another sound, screen locked.** Lock the iPhone with eeper's sound playing. Then do
+   each of these: let a 1-minute timer ring and stop it; call the iPhone from another phone,
+   answer, and end the call; open another app and play a video with sound for 30 seconds,
+   then pause it and lock the iPhone again.
+   **Pass:** eeper's sound stops while the other sound plays, and does not cut into it.
+   After the timer and after the call, eeper's sound comes back by itself within 30
+   seconds. After the video, the sound comes back by itself, or with Play on the lock
+   screen. Write down which.
+6. **Picture-in-picture.** Unlock, and go to the Home Screen while the camera plays.
    **Pass:** the picture moves to a small window, with sound. The button in the small window
    brings the picture back into the app, and the label says **LIVE** again.
-6. **A lost stream.** Turn Tailscale off on the iPhone for 20 seconds, then on again.
+7. **Lock in picture-in-picture.** Start picture-in-picture again, and lock the iPhone.
+   **Pass:** the sound keeps playing. If iOS pauses it, write that down; Play on the lock
+   screen must start it again. After unlocking, the picture is live within 30 seconds.
+8. **A lost stream.** Turn Tailscale off on the iPhone for 20 seconds, then on again.
    **Pass:** the label says **Reconnecting…** or **Can't reach eeper**, never **LIVE** over a
    still picture. The picture comes back by itself within 1 minute.
-7. **One hour in the background.** Pause the player, go to the Home Screen and leave the
+9. **One hour in the background.** Pause the player, go to the Home Screen and leave the
    iPhone for 1 hour. Open the app again.
    **Pass:** the live picture comes back by itself within 30 seconds, without **Sign in**.
-8. **Empty crib.** With presence gating on, leave the crib empty until eeper turns the
-   camera off.
-   **Pass:** the app says **No baby detected in crib**. **Start anyway** brings the picture
-   back within 30 seconds.
-9. **Sign out.** Press the gear button, then **Sign out**.
-   **Pass:** the sign-in screen shows, and the sound has stopped.
+10. **Empty crib.** With presence gating on, leave the crib empty until eeper turns the
+    camera off.
+    **Pass:** the app says **No baby detected in crib**. **Start anyway** brings the picture
+    back within 30 seconds.
+11. **Sign out.** Press the gear button, then **Sign out**.
+    **Pass:** the sign-in screen shows, and the sound has stopped.
 
 Every screen must show the line "Not a medical device — a sleep-insight and awareness tool
 only."

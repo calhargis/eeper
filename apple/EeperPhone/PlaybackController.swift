@@ -14,7 +14,9 @@ import UIKit
 /// failed stream shows "Reconnecting" and is reloaded with a growing delay (2 s up to 30 s).
 ///
 /// A pause by the viewer (the player's controls, the lock screen, picture-in-picture) shows
-/// "Paused" and is left alone. Any other pause (a phone call) is handled like a stall.
+/// "Paused" and is left alone. So is the pause iOS makes when a call or another app's sound
+/// takes the audio: playing again would take the audio back from that app. The stream
+/// returns when iOS says the audio is free. Any other pause is handled like a stall.
 /// Coming back to the front always returns to the live picture.
 ///
 /// With the screen locked or another app in front, the sound keeps playing and no picture
@@ -44,9 +46,13 @@ final class PlaybackController: NSObject, ObservableObject {
     private var retryDelay: TimeInterval = 2
     private var retryTask: Task<Void, Never>?
     private var watchdog: Timer?
-    /// A pause to leave alone: the viewer's, or one iOS made for the background.
+    /// A pause to leave alone: the viewer's, or one iOS made for the background or for
+    /// another sound.
     private var deliberatePause = false
+    /// The pause is iOS's, for a call or another app's sound.
+    private var interrupted = false
     private var rateObserver: NSObjectProtocol?
+    private var interruptionObserver: NSObjectProtocol?
     private var remoteCommands: [(command: MPRemoteCommand, target: Any)] = []
     /// The player view on the screen now.
     private weak var display: AVPlayerViewController?
@@ -67,6 +73,20 @@ final class PlaybackController: NSObject, ObservableObject {
             let reason = note.userInfo?[AVPlayer.rateDidChangeReasonKey] as? AVPlayer.RateDidChangeReason
             Task { @MainActor in self?.rateChanged(reason) }
         }
+        // AVPlayer pauses by itself when a call or another app's sound takes the audio.
+        // iOS says when that has ended, and whether this app may play again unasked.
+        interruptionObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: .main
+        ) { [weak self] note in
+            guard note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+                == AVAudioSession.InterruptionType.ended.rawValue,
+                let options = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt,
+                AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume)
+            else { return }
+            Task { @MainActor in self?.interruptionEnded() }
+        }
         // Play and Pause on the lock screen, in Control Center and on headphones.
         let commands = MPRemoteCommandCenter.shared()
         handle(commands.playCommand) { $0.resumeLive() }
@@ -76,6 +96,7 @@ final class PlaybackController: NSObject, ObservableObject {
 
     deinit {
         if let rateObserver { NotificationCenter.default.removeObserver(rateObserver) }
+        if let interruptionObserver { NotificationCenter.default.removeObserver(interruptionObserver) }
         for (command, target) in remoteCommands { command.removeTarget(target) }
     }
 
@@ -130,6 +151,7 @@ final class PlaybackController: NSObject, ObservableObject {
         guard let url else { return }
         player.replaceCurrentItem(with: AVPlayerItem(url: url))
         deliberatePause = false
+        interrupted = false
         player.play()
         loadedAt = Date()
         lastPosition = -1
@@ -146,14 +168,22 @@ final class PlaybackController: NSObject, ObservableObject {
         remoteCommands.append((command, target))
     }
 
-    /// A pause asked for through the player (the viewer's Pause) or made for the background
-    /// is deliberate. The reason is read with the current rate, so a late notice cannot
-    /// leave a stale pause behind after the player plays again.
+    /// A pause asked for through the player (the viewer's Pause), made for the background,
+    /// or made because something else took the audio is deliberate. The reason is read with
+    /// the current rate, so a late notice cannot leave a stale pause behind after the player
+    /// plays again.
     private func rateChanged(_ reason: AVPlayer.RateDidChangeReason?) {
+        let paused = player.rate == 0 && player.currentItem != nil
         // A background pause that lands when the app is already back in front is a stall.
         let forBackground = reason == .appBackgrounded && UIApplication.shared.applicationState != .active
-        deliberatePause = player.rate == 0 && player.currentItem != nil
-            && (reason == .setRateCalled || forBackground)
+        interrupted = paused && reason == .audioSessionInterrupted
+        deliberatePause = paused && (reason == .setRateCalled || forBackground || interrupted)
+    }
+
+    /// The call or the other sound is over. Only a pause it made is ended: the viewer's
+    /// own pause stays.
+    private func interruptionEnded() {
+        if interrupted { resumeLive() }
     }
 
     private func startWatchdog() {
