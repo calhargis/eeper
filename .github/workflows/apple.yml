@@ -28,7 +28,7 @@ jobs:
       # into the project file when someone picks a team in the Signing tab.
       - name: No team ID in the project file
         run: |
-          if grep -E 'DEVELOPMENT_TEAM = [A-Z0-9]{10}' apple/EeperTV.xcodeproj/project.pbxproj; then
+          if grep -E 'DEVELOPMENT_TEAM = [A-Z0-9]{10}' apple/Eeper.xcodeproj/project.pbxproj; then
             echo "::error::project.pbxproj has a literal team ID. Set EEPER_DEVELOPMENT_TEAM in apple/Config/Local.xcconfig instead."
             exit 1
           fi
@@ -44,4 +44,4 @@ jobs:
       # The command from apple/README.md. Base.xcconfig includes Local.xcconfig only if it
       # exists, and the build does not need the CA file, so a clean checkout compiles.
       - name: EeperTV build (tvOS, unsigned)
-        run: xcodebuild -project apple/EeperTV.xcodeproj -scheme EeperTV -destination 'generic/platform=tvOS' CODE_SIGNING_ALLOWED=NO build
+        run: xcodebuild -project apple/Eeper.xcodeproj -scheme EeperTV -destination 'generic/platform=tvOS' CODE_SIGNING_ALLOWED=NO build

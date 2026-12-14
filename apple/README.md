@@ -46,7 +46,7 @@ Run these from the repository root.
 ## Install on the Apple TV
 
 1. On the Apple TV, open Settings, Remotes and Devices, Remote App and Devices. Keep it open.
-2. On the Mac, open `apple/EeperTV.xcodeproj` in Xcode. Open Window, Devices and Simulators,
+2. On the Mac, open `apple/Eeper.xcodeproj` in Xcode. Open Window, Devices and Simulators,
    select the Apple TV, and pair it with the code it shows.
 3. Select the Apple TV as the run destination, and press Run.
 
@@ -108,5 +108,5 @@ cd apple/EeperKit && swift test
 Build the app without signing, to check that it compiles:
 
 ```bash
-xcodebuild -project apple/EeperTV.xcodeproj -scheme EeperTV -destination 'generic/platform=tvOS' CODE_SIGNING_ALLOWED=NO build
+xcodebuild -project apple/Eeper.xcodeproj -scheme EeperTV -destination 'generic/platform=tvOS' CODE_SIGNING_ALLOWED=NO build
 ```

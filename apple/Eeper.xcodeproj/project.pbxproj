@@ -101,7 +101,7 @@
 					};
 				};
 			};
-			buildConfigurationList = EE0000000000000000000902 /* Build configuration list for PBXProject "EeperTV" */;
+			buildConfigurationList = EE0000000000000000000902 /* Build configuration list for PBXProject "Eeper" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -237,7 +237,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		EE0000000000000000000902 /* Build configuration list for PBXProject "EeperTV" */ = {
+		EE0000000000000000000902 /* Build configuration list for PBXProject "Eeper" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				EE0000000000000000000B01 /* Debug */,

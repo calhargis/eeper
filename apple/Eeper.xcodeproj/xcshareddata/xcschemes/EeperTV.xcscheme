@@ -17,7 +17,7 @@
                BlueprintIdentifier = "EE0000000000000000000701"
                BuildableName = "eeper.app"
                BlueprintName = "EeperTV"
-               ReferencedContainer = "container:EeperTV.xcodeproj">
+               ReferencedContainer = "container:Eeper.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -45,7 +45,7 @@
             BlueprintIdentifier = "EE0000000000000000000701"
             BuildableName = "eeper.app"
             BlueprintName = "EeperTV"
-            ReferencedContainer = "container:EeperTV.xcodeproj">
+            ReferencedContainer = "container:Eeper.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>
@@ -62,7 +62,7 @@
             BlueprintIdentifier = "EE0000000000000000000701"
             BuildableName = "eeper.app"
             BlueprintName = "EeperTV"
-            ReferencedContainer = "container:EeperTV.xcodeproj">
+            ReferencedContainer = "container:Eeper.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>
