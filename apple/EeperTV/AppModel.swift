@@ -31,7 +31,7 @@ final class AppModel: ObservableObject {
     /// A relay restart is running; a second one would only make the player reload twice.
     private var restartingRelay = false
 
-    /// eeper's local CA, built into the app (tvos/README.md says how to add it).
+    /// eeper's local CA, built into the app (apple/README.md says how to add it).
     let anchors: [SecCertificate] = {
         guard let url = Bundle.main.url(forResource: "eeper-ca", withExtension: "pem"),
               let pem = try? String(contentsOf: url, encoding: .utf8)
@@ -72,7 +72,7 @@ final class AppModel: ObservableObject {
     func signIn(host: String, token: String) async {
         message = nil
         guard !anchors.isEmpty else {
-            message = "This build does not include your eeper certificate. See tvos/README.md in the eeper repository."
+            message = "This build does not include your eeper certificate. See apple/README.md in the eeper repository."
             return
         }
         guard let url = EeperClient.serverURL(from: host) else {
