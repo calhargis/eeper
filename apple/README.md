@@ -55,6 +55,16 @@ Run these from the repository root.
 
    If eeper's CA ever changes, `eeper-up.sh` says so. Fetch it again and reinstall the app.
 
+If you built the Apple TV app when this folder was named `tvos/`, move your two files
+instead. Git ignores them, so it did not move them:
+
+```bash
+mv tvos/Config/Local.xcconfig apple/Config/
+mkdir -p apple/EeperTV/Local && mv tvos/EeperTV/Local/eeper-ca.pem apple/EeperTV/Local/
+```
+
+Without the CA file the app still builds, but it cannot reach eeper.
+
 ## Install on the Apple TV
 
 1. On the Apple TV, open Settings, Remotes and Devices, Remote App and Devices. Keep it open.
