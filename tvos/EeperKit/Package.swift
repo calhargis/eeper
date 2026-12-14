@@ -6,7 +6,7 @@ import PackageDescription
 
 let package = Package(
     name: "EeperKit",
-    platforms: [.tvOS(.v17), .macOS(.v14)],
+    platforms: [.tvOS(.v17), .iOS(.v17), .macOS(.v14)],
     products: [.library(name: "EeperKit", targets: ["EeperKit"])],
     targets: [
         .target(name: "EeperKit"),

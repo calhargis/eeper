@@ -41,17 +41,21 @@ _DENYLIST = (
 _PATTERNS = tuple(re.compile(p, re.IGNORECASE) for p in _DENYLIST)
 _MARKER = "clinical-terms-ok"
 
-_EXTS = {".svelte", ".ts", ".js", ".py"}
+_EXTS = {".svelte", ".ts", ".js", ".py", ".swift"}
+# SwiftPM build output under tvos/ — generated, not our copy.
+_SKIP_DIRS = frozenset({".build"})
 # The reviewed safety copy — the ONLY place allowed to name what it disclaims.
 _EXEMPT = frozenset({_ROOT / "server" / "eeper" / "api" / "pulseox_copy.py"})
 
 
 def repo_targets() -> list[Path]:
-    """The user-facing copy the lint guards: the web UI + the push-notification templates."""
+    """The user-facing copy the lint guards: the web UI + the push-notification templates
+    + the Apple TV app."""
     return [
         _ROOT / "web" / "src",
         _ROOT / "server" / "eeper" / "api" / "push_service.py",
         _ROOT / "server" / "eeper" / "api" / "apns_service.py",
+        _ROOT / "tvos",
     ]
 
 
@@ -61,6 +65,8 @@ def _iter_files(targets: Iterable[Path]) -> Iterator[Path]:
             yield target
         elif target.is_dir():
             for path in sorted(target.rglob("*")):
+                if _SKIP_DIRS.intersection(path.relative_to(target).parts):
+                    continue
                 if path.is_file() and path.suffix in _EXTS:
                     yield path
 
@@ -72,6 +78,7 @@ def _strip_comment(line: str, suffix: str) -> str:
     if suffix == ".py":
         return re.sub(r"#.*$", "", line)
     line = re.sub(r"<!--.*?-->", "", line)
+    # Swift comments are ``//`` too, so .swift takes this path with the web files.
     return re.sub(r"(?<!:)//.*$", "", line)
 
 
