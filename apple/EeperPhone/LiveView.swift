@@ -11,16 +11,23 @@ struct LiveView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var showsSettings = false
 
+    /// A locked phone cannot say that the sound has ended: with no sound to play, iOS puts
+    /// the app to sleep. So the screen says it while the parent still looks at it.
+    private let lockedNote = "With the screen locked, the sound stops when eeper turns the camera off or the connection is lost, and may not come back by itself. Open eeper to listen again."
+
     var body: some View {
         VStack(spacing: 12) {
             header.padding(.horizontal, 16)
             content
             if showsPlayer {
-                Text(SafetyCopy.sound)
-                    .font(.footnote)
-                    .foregroundStyle(Theme.textMuted)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 16)
+                VStack(spacing: 4) {
+                    Text(SafetyCopy.sound)
+                    Text(lockedNote)
+                }
+                .font(.footnote)
+                .foregroundStyle(Theme.textMuted)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 16)
             }
             SafetyFooter().padding(.horizontal, 16)
         }

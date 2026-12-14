@@ -54,7 +54,13 @@ the iOS version.
     camera off.
     **Pass:** the app says **No baby detected in crib**. **Start anyway** brings the picture
     back within 30 seconds.
-11. **Sign out.** Press the gear button, then **Sign out**.
+11. **Empty crib, screen locked.** Press **Start anyway** and lock the iPhone with the sound
+    playing. Leave the crib empty until eeper turns the camera off again (30 minutes). Then
+    press **Start anyway** in the web app on another device, and wait 2 minutes.
+    **Pass:** before locking, the note under the player says that the sound stops when
+    eeper turns the camera off. The sound stops with the camera and stays off, which is a
+    known limit. Opening the app brings the picture and the sound back within 30 seconds.
+12. **Sign out.** Press the gear button, then **Sign out**.
     **Pass:** the sign-in screen shows, and the sound has stopped.
 
 Every screen must show the line "Not a medical device — a sleep-insight and awareness tool
