@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 
+import pytest
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -236,3 +237,49 @@ def test_successful_hls_fetches_are_not_access_logged() -> None:
     assert not quiet.filter(record("/api/v1/cameras/1/hls/hls/segment.m4s?id=a&n=1", 200))
     assert quiet.filter(record("/api/v1/cameras/1/hls/stream.m3u8", 503))  # failures stay
     assert quiet.filter(record("/api/v1/cameras", 200))  # everything else stays
+
+
+async def test_placeholder_init_gets_the_cameras_own_parameter_sets(
+    api: Harness, gw: _FakeGateway, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # go2rtc wrote its 128x96 placeholder SPS/PPS (the camera's SDP had none): the relay asks
+    # the camera's source for the real ones, and the TV gets go2rtc's good init segment.
+    from tests.test_hls_init import GOOD_INIT, PLACEHOLDER_INIT, PPS, SPS
+
+    asked: list[str] = []
+
+    async def describe(url: str, timeout: float) -> tuple[bytes, bytes] | None:
+        asked.append(url)
+        return SPS, PPS
+
+    monkeypatch.setattr("eeper.api.routers.cameras.describe_parameter_sets", describe)
+    cam = await _setup(api)
+    base = f"/api/v1/cameras/{cam}/hls/hls"
+    gw.reply = (200, "video/mp4", PLACEHOLDER_INIT)
+    r = await api.client.get(f"{base}/init.mp4?id=abc")
+    assert r.status_code == 200
+    assert r.content == GOOD_INIT
+    assert asked == ["rtsp://cam:8554/cam"]
+
+    # Only the init segment is repaired, and a good one is left alone.
+    r = await api.client.get(f"{base}/segment.m4s?id=abc&n=1")
+    assert r.content == PLACEHOLDER_INIT
+    gw.reply = (200, "video/mp4", GOOD_INIT)
+    assert (await api.client.get(f"{base}/init.mp4?id=abc")).content == GOOD_INIT
+    assert len(asked) == 1
+
+
+async def test_placeholder_init_is_passed_on_when_the_camera_says_nothing(
+    api: Harness, gw: _FakeGateway, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.test_hls_init import PLACEHOLDER_INIT
+
+    async def describe(url: str, timeout: float) -> tuple[bytes, bytes] | None:
+        return None
+
+    monkeypatch.setattr("eeper.api.routers.cameras.describe_parameter_sets", describe)
+    cam = await _setup(api)
+    gw.reply = (200, "video/mp4", PLACEHOLDER_INIT)
+    r = await api.client.get(f"/api/v1/cameras/{cam}/hls/hls/init.mp4?id=abc")
+    assert r.status_code == 200
+    assert r.content == PLACEHOLDER_INIT

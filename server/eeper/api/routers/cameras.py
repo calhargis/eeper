@@ -10,6 +10,7 @@ relays — go2rtc is never exposed directly.
 from __future__ import annotations
 
 import contextlib
+import logging
 import re
 from typing import Annotated
 
@@ -21,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from eeper.api.camera_monitor import CameraMonitor, stream_name
 from eeper.api.dependencies import AdminUser, CurrentUser, SessionDep, SettingsDep
 from eeper.api.gateway import GatewayError, Go2rtcClient
+from eeper.api.hls_init import describe_parameter_sets, has_placeholder, replace_parameter_sets
 from eeper.api.models import Camera, User
 from eeper.api.probe import ProbeRejected, ProbeUnavailable, probe_has_audio, probe_video
 from eeper.api.schemas import CameraCreate, CameraOut, MessageOut
@@ -207,9 +209,28 @@ async def camera_webrtc(
 #   hls/playlist.m3u8   media playlist  -> go2rtc /api/hls/playlist.m3u8?id=...
 #   hls/init.mp4        init segment    -> go2rtc /api/hls/init.mp4?id=...
 #   hls/segment.m4s     media segment   -> go2rtc /api/hls/segment.m4s?id=...&n=...
+# The init segment can carry go2rtc's placeholder H.264 parameters (a 128x96 picture), which
+# AVPlayer cannot play past; they are replaced with the camera's own (see hls_init.py).
 _HLS_SESSION_FILES = frozenset({"hls/playlist.m3u8", "hls/init.mp4", "hls/segment.m4s"})
 _HLS_PARAMS = {"id": re.compile(r"[A-Za-z0-9_-]{1,64}"), "n": re.compile(r"[0-9]{1,10}")}
 _HLS_NOT_FOUND = HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+_log = logging.getLogger("eeper.api.hls")
+
+
+async def _real_parameter_sets(camera: Camera, init: bytes, timeout: float) -> bytes:
+    """The init segment with go2rtc's placeholder SPS/PPS replaced by the camera's own, or
+    unchanged if the camera does not say them (the player then shows no picture, as before)."""
+    sets = await describe_parameter_sets(camera.source_url, timeout)
+    if sets is None:
+        _log.warning(
+            "camera %s: no SPS/PPS from its source; HLS init keeps go2rtc's placeholder", camera.id
+        )
+        return init
+    try:
+        return replace_parameter_sets(init, *sets)
+    except ValueError as exc:
+        _log.warning("camera %s: could not repair the HLS init segment (%s)", camera.id, exc)
+        return init
 
 
 @router.get("/{camera_id}/hls/{path:path}")
@@ -220,6 +241,7 @@ async def camera_hls(
     user: CurrentUser,
     session: SessionDep,
     gateway: GatewayDep,
+    settings: SettingsDep,
 ) -> Response:
     camera = await _owned_camera(camera_id, user, session)
     if path == "stream.m3u8":
@@ -249,4 +271,6 @@ async def camera_hls(
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Stream is not available")
     if code != 200:
         raise _HLS_NOT_FOUND  # the HLS session expired; the player starts a new one
+    if upstream == "hls/init.mp4" and has_placeholder(body):
+        body = await _real_parameter_sets(camera, body, settings.probe_timeout_seconds)
     return Response(content=body, media_type=content_type, headers={"Cache-Control": "no-store"})

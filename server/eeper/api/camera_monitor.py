@@ -201,9 +201,11 @@ class CameraMonitor:
             # Register a stream that is missing, and re-register one whose sources are out of
             # date: go2rtc keeps a stream's sources until it is replaced, so after an upgrade
             # that changes them (such as adding the AAC source), a running go2rtc would
-            # otherwise keep the old list. Re-registering replaces the source list, which
-            # briefly restarts the stream, so it happens at most once per wanted list: if
-            # go2rtc ever reported sources in another form, this must not loop.
+            # otherwise keep the old list. Re-registering puts a new stream object under the
+            # name; go2rtc (1.9.14) does not stop the old one. Readers already connected
+            # (recorder, insight, a TV) keep the old sources until they reconnect, and later
+            # readers open their own session to the camera. It happens at most once per
+            # wanted list: if go2rtc ever reported sources in another form, this must not loop.
             if current is None or (current != wanted and self._registered.get(name) != wanted):
                 try:
                     await self.register(camera)
