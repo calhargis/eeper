@@ -31,6 +31,7 @@ web/build/
 *.pem
 *.key
 *.crt
+*.p8
 !**/testdata/**/*.pem
 secrets/
 /data/

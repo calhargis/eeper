@@ -11,10 +11,10 @@ or fire for a rollback) plus a slow reconciliation poll as the never-lost safety
 (NOTIFY has no delivery guarantee across a dropped connection).
 
 Three idempotent channels run per event: **broadcast** (push the event to Tonight-view
-WebSocket clients — immediate), **push** (Web Push under the per-user enable +
-quiet-hours policy and a per-camera rate limit — immediate), and **clip** (auto-promote
-a pre/post-roll clip once the post-roll has actually recorded — delayed). Delivery
-POLICY lives here, never in the insight detector.
+WebSocket clients — immediate), **push** (Web Push to browsers and APNs to the iPhone
+app, both under the per-user enable + quiet-hours policy and a per-camera rate limit —
+immediate), and **clip** (auto-promote a pre/post-roll clip once the post-roll has
+actually recorded — delayed). Delivery POLICY lives here, never in the insight detector.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
 import asyncpg
@@ -29,10 +30,18 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from eeper.api import push_service
+from eeper.api.apns_service import EXPIRES_AFTER, ApnsSender
 from eeper.api.clip_service import ClipPromotionError, promote_clip_for_window
 from eeper.api.config import Settings
 from eeper.api.event_hub import EventHub, event_message
-from eeper.api.models import Event, NotificationPreferences, PushSubscription, User
+from eeper.api.models import (
+    ApiToken,
+    Event,
+    NotificationPreferences,
+    PushDevice,
+    PushSubscription,
+    User,
+)
 from eeper.api.recording_settings import is_recording_enabled, read_media_root
 
 _log = logging.getLogger("eeper.api.nudge_worker")
@@ -47,10 +56,12 @@ class NudgeWorker:
         sessionmaker: async_sessionmaker[AsyncSession],
         settings: Settings,
         hub: EventHub,
+        apns: ApnsSender | None = None,
     ) -> None:
         self._sessionmaker = sessionmaker
         self._settings = settings
         self._hub = hub
+        self._apns = apns or ApnsSender(settings)
         # asyncpg wants a plain postgresql:// DSN, not SQLAlchemy's +asyncpg dialect.
         self._dsn = settings.database_url.replace("+asyncpg", "")
         self._wake = asyncio.Event()
@@ -72,6 +83,7 @@ class NudgeWorker:
             with contextlib.suppress(asyncio.CancelledError):
                 await task
         self._tasks = []
+        await self._apns.aclose()
 
     # ── wake-up layers ──────────────────────────────────────────────────────────
 
@@ -254,11 +266,16 @@ class NudgeWorker:
             )
 
     async def _push_for_event(self, session: AsyncSession, ev: Event, now: datetime) -> str:
-        """Send Web Push to every eligible household member. Returns: 'sent' (>=1 push
-        delivered), 'failed' (eligible subscriptions existed but every send hit a
-        transient error — retry), or 'suppressed' (push disabled, rate-limited, or no
-        eligible/subscribed user — terminal)."""
-        if not self._settings.vapid_private_key:
+        """Send the nudge to every eligible household member: Web Push to browsers (if
+        a VAPID key is set) and APNs to the iPhone app (if APNs is configured). Returns:
+        'sent' (>=1 push delivered), 'failed' (eligible subscriptions or devices existed
+        but every send hit a transient error — retry), or 'suppressed' (push disabled,
+        rate-limited, or no eligible/subscribed user — terminal)."""
+        web_push = bool(self._settings.vapid_private_key)
+        # A nudge past its APNs expiry is not sent to a phone: Apple would still deliver
+        # it one time, so a backlog after downtime would arrive as a burst of old nudges.
+        apns = self._apns.available() and now < ev.ts + EXPIRES_AFTER
+        if not web_push and not apns:
             return "suppressed"  # push disabled — clip + broadcast still ran
         # Per-camera rate limit, anchored on EVENT time (not delivery time): a backlog or
         # crash-recovery replay must still see a prior nudge's event, so the window is
@@ -307,15 +324,17 @@ class NudgeWorker:
             ).scalar_one_or_none()
             if not push_service.should_push(prefs) or push_service.in_quiet_hours(prefs, now):
                 continue
-            subs = (
-                (
-                    await session.execute(
-                        select(PushSubscription).where(PushSubscription.user_id == user.id)
+            subs: Sequence[PushSubscription] = []
+            if web_push:
+                subs = (
+                    (
+                        await session.execute(
+                            select(PushSubscription).where(PushSubscription.user_id == user.id)
+                        )
                     )
+                    .scalars()
+                    .all()
                 )
-                .scalars()
-                .all()
-            )
             for sub in subs:
                 attempted = True
                 result = await push_service.send_push(
@@ -331,8 +350,31 @@ class NudgeWorker:
                     await session.delete(sub)
                 else:  # transient failure
                     any_failed = True
+            if not apns:
+                continue
+            devices = (
+                await session.execute(
+                    select(PushDevice, ApiToken.revoked)
+                    .join(ApiToken, ApiToken.id == PushDevice.api_token_id)
+                    .where(PushDevice.user_id == user.id, PushDevice.platform == "apns")
+                )
+            ).all()
+            for device, revoked in devices:
+                if revoked:
+                    # A PUT that races the revoke can leave this row. A revoked phone
+                    # gets no nudge, and the row goes.
+                    await session.delete(device)
+                    continue
+                attempted = True
+                result = await self._apns.send_nudge(device, ev)
+                if result == "sent":
+                    sent_any = True
+                elif result == "gone":
+                    await session.delete(device)
+                else:  # transient failure
+                    any_failed = True
         if sent_any:
             return "sent"
         if attempted and any_failed:
-            return "failed"  # real subscriptions, transient errors — retry next pass
-        return "suppressed"  # no eligible/subscribed user, or only dead subscriptions
+            return "failed"  # real subscriptions or devices, transient errors — retry next pass
+        return "suppressed"  # no eligible/subscribed user, or only dead subscriptions/devices
