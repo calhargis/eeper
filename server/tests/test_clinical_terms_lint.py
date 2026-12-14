@@ -50,6 +50,34 @@ def test_ignores_developer_comments_and_urls(tmp_path: Path) -> None:
     assert find_violations([_write(tmp_path, "fine.svelte", ok)]) == []
 
 
+def test_catches_framing_in_a_swift_string(tmp_path: Path) -> None:
+    # The Apple TV app's copy lives in Swift string literals. Scan the directory, the way
+    # the repo scan reaches tvos/, so the test also covers the .swift extension.
+    _write(tmp_path, "View.swift", 'Text("detects apnea while sleeping")')
+    assert find_violations([tmp_path])
+
+
+def test_ignores_swift_comments(tmp_path: Path) -> None:
+    # The string on line 3 proves the file is scanned; only that line may be reported.
+    text = (
+        "// medical-grade monitoring\n"
+        'Text("Camera")  // medical-grade monitoring\n'
+        'Text("medical-grade monitoring")'
+    )
+    _write(tmp_path, "View.swift", text)
+    hits = find_violations([tmp_path])
+    assert len(hits) == 1
+    assert ":3:" in hits[0]
+
+
+def test_skips_swiftpm_build_output(tmp_path: Path) -> None:
+    # .build/ holds generated and third-party Swift, not our copy.
+    build = tmp_path / "Pkg" / ".build" / "x"
+    build.mkdir(parents=True)
+    _write(build, "View.swift", 'Text("detects apnea while sleeping")')
+    assert find_violations([tmp_path]) == []
+
+
 def test_reviewed_marker_exempts_a_line(tmp_path: Path) -> None:
     text = "<p>detects apnea</p> <!-- clinical-terms-ok: reviewed safety copy -->"
     assert find_violations([_write(tmp_path, "exempt.svelte", text)]) == []
