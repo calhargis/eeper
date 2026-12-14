@@ -56,7 +56,7 @@ final class PlaybackController: NSObject, ObservableObject {
     private var remoteCommands: [(command: MPRemoteCommand, target: Any)] = []
     /// The player view on the screen now.
     private weak var display: AVPlayerViewController?
-    private var inPictureInPicture = false
+    private weak var pictureInPicture: AVPlayerViewController?
 
     override init() {
         super.init()
@@ -238,7 +238,7 @@ final class PlaybackController: NSObject, ObservableObject {
     /// the sound alone is not LIVE: the player view must show a picture, and after
     /// `noPictureAfter` without one the badge says so.
     private func movingState(_ now: Date) -> State {
-        if inPictureInPicture {
+        if pictureInPicture != nil {
             noPictureSince = nil
             return .pictureInPicture
         }
@@ -268,18 +268,18 @@ final class PlaybackController: NSObject, ObservableObject {
 
 extension PlaybackController: @preconcurrency AVPlayerViewControllerDelegate {
     func playerViewControllerWillStartPictureInPicture(_ playerViewController: AVPlayerViewController) {
-        inPictureInPicture = true
+        pictureInPicture = playerViewController
     }
 
     func playerViewController(
         _ playerViewController: AVPlayerViewController,
         failedToStartPictureInPictureWithError error: Error
     ) {
-        inPictureInPicture = false
+        pictureInPicture = nil
     }
 
     func playerViewControllerDidStopPictureInPicture(_ playerViewController: AVPlayerViewController) {
-        inPictureInPicture = false
+        pictureInPicture = nil
         // Closing the small window pauses the player. In front, show the live picture; in
         // the background the pause (the viewer's Close) is left alone.
         if UIApplication.shared.applicationState == .active { resumeLive() }
