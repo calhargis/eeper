@@ -1,11 +1,13 @@
-"""Events API, live-event WebSocket, and Web Push subscription/preferences (M2.4).
+"""Events API, live-event WebSocket, Web Push subscription/preferences (M2.4), and the
+phone app's push device.
 
 The Tonight view reads ``GET /events`` for history and holds a ``/ws/events``
 WebSocket for live updates (the nudge worker broadcasts each event, and again when its
 clip is ready). Only nudge-worthy event types surface here — movement-level churn stays
 out of the timeline. Push subscription + per-user preferences (enable + quiet hours)
 back the notification settings; the VAPID public key is served for the browser to
-subscribe with.
+subscribe with. The iPhone app does not use Web Push: it registers its APNs device token
+with ``PUT /push/device``, one device per API token.
 """
 
 from __future__ import annotations
@@ -14,20 +16,23 @@ import contextlib
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Query, WebSocket, status
-from sqlalchemy import delete, select
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, WebSocket, status
+from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from eeper.api.config import Settings, get_settings
 from eeper.api.db import get_sessionmaker
 from eeper.api.dependencies import CurrentUser, SessionDep, SettingsDep
 from eeper.api.event_hub import event_to_out
-from eeper.api.models import Event, NotificationPreferences, PushSubscription, User
+from eeper.api.models import Event, NotificationPreferences, PushDevice, PushSubscription, User
 from eeper.api.schemas import (
     EventOut,
     MessageOut,
     NotificationPreferencesIn,
     NotificationPreferencesOut,
+    PushDeviceIn,
+    PushDeviceOut,
     PushSubscriptionIn,
     VapidKeyOut,
 )
@@ -232,3 +237,54 @@ async def update_notification_preferences(
     await session.commit()
     await session.refresh(prefs)
     return _prefs_out(prefs)
+
+
+# ── Phone app push device (APNs) ───────────────────────────────────────────────
+
+
+async def _calling_token_id(request: Request, user: CurrentUser) -> int:
+    """The id of the API token that made the request. A push device belongs to a token,
+    so a cookie session is refused: a browser uses Web Push."""
+    token_id: int | None = getattr(request.state, "api_token_id", None)
+    if token_id is None:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "Only an API token can register a push device"
+        )
+    return token_id
+
+
+CallingTokenId = Annotated[int, Depends(_calling_token_id)]
+
+
+@router.put("/push/device", response_model=PushDeviceOut)
+async def register_push_device(
+    body: PushDeviceIn,
+    token_id: CallingTokenId,
+    user: CurrentUser,
+    session: SessionDep,
+    settings: SettingsDep,
+) -> PushDeviceOut:
+    """Store, or replace, the push device of the calling token."""
+    device = {
+        "platform": body.platform,
+        "device_token": body.device_token,
+        "environment": body.environment,
+    }
+    await session.execute(
+        insert(PushDevice)
+        .values(api_token_id=token_id, user_id=user.id, **device)
+        .on_conflict_do_update(
+            index_elements=["api_token_id"],
+            set_={**device, "updated_at": func.now()},
+        )
+    )
+    await session.commit()
+    # There is no APNs sender yet, so this says only whether a signing key is set.
+    return PushDeviceOut(delivery="ready" if settings.apns_key_path else "not_configured")
+
+
+@router.delete("/push/device", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_push_device(token_id: CallingTokenId, session: SessionDep) -> None:
+    """Remove the push device of the calling token. Also 204 when there is none."""
+    await session.execute(delete(PushDevice).where(PushDevice.api_token_id == token_id))
+    await session.commit()

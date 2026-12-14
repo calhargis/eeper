@@ -378,7 +378,7 @@ async def test_remember_me_controls_cookie_persistence(api: Harness) -> None:
 
 
 def test_view_token_write_allowlist_is_exact() -> None:
-    # The live-view writes a TV may make, and nothing that merely resembles them.
+    # The writes a view token may make, and nothing that merely resembles them.
     from starlette.requests import Request
 
     from eeper.api.dependencies import _view_allows
@@ -395,6 +395,8 @@ def test_view_token_write_allowlist_is_exact() -> None:
         ("DELETE", "/api/v1/streaming/override"),
         ("POST", "/api/v1/cameras/12/webrtc"),
         ("POST", "/api/v1/audio/webrtc"),
+        ("PUT", "/api/v1/push/device"),
+        ("DELETE", "/api/v1/push/device"),
     ]:
         assert _view_allows(req(method, path)), (method, path)
     for method, path in [
@@ -405,5 +407,8 @@ def test_view_token_write_allowlist_is_exact() -> None:
         ("DELETE", "/api/v1/cameras/12"),
         ("POST", "/api/v1/auth/totp/enroll"),
         ("PUT", "/api/v1/audio/webrtc"),
+        ("POST", "/api/v1/push/device"),
+        ("PUT", "/api/v1/push/device/x"),
+        ("PUT", "/api/v1/push/devices"),
     ]:
         assert not _view_allows(req(method, path)), (method, path)

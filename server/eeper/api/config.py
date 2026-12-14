@@ -140,6 +140,11 @@ class Settings(BaseSettings):
     vapid_private_key: str = ""
     vapid_subject: str = "mailto:admin@eeper.local"
 
+    # APNs (push to the iPhone app). Path to the APNs signing key (.p8). Empty means the
+    # server cannot deliver to a phone, and PUT /push/device answers "not_configured".
+    # Nothing reads the key yet: the APNs sender comes later.
+    apns_key_path: str = ""
+
     # Insight engine (M2.3) — audio nudges.
     # Sound level is eeper's v1 audio nudge (a classic audio-monitor heuristic):
     # sustained loudness above the quiet nursery floor. Always on for audio cameras;

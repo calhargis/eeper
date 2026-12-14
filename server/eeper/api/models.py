@@ -212,6 +212,31 @@ class PushSubscription(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class PushDevice(Base):
+    """A phone app's push address (the iPhone app, through APNs): one row per API token.
+    The app registers the device token APNs gave it, using the API token it signs in
+    with. So a row belongs to exactly one token, and it is removed when that token is
+    revoked."""
+
+    __tablename__ = "push_devices"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    api_token_id: Mapped[int] = mapped_column(
+        ForeignKey("api_tokens.id", ondelete="CASCADE"), unique=True, index=True
+    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    platform: Mapped[str] = mapped_column(String(16), default="apns")
+    # Lowercase hex, as APNs takes it in the request path.
+    device_token: Mapped[str] = mapped_column(String(200))
+    # "development" | "production": APNs has two hosts, and a device token from a
+    # development build only works on the sandbox one.
+    environment: Mapped[str] = mapped_column(String(16))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
 class NotificationPreferences(Base):
     """Per-user nudge policy (M2.4): a master push toggle plus optional quiet hours.
     Quiet hours are minutes-of-day in [0, 1440) in the user's ``timezone``; the worker

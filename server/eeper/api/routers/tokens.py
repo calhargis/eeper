@@ -7,10 +7,10 @@ A token only reaches admin-only endpoints if it carries the ``admin`` scope
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from eeper.api.dependencies import AdminUser, SessionDep
-from eeper.api.models import ApiToken
+from eeper.api.models import ApiToken, PushDevice
 from eeper.api.schemas import ApiTokenCreated, ApiTokenOut, CreateApiTokenRequest, MessageOut
 from eeper.api.security import hash_token
 from eeper.api.tokens import generate_opaque_token
@@ -75,5 +75,8 @@ async def revoke_token(token_id: int, admin: AdminUser, session: SessionDep) -> 
     if token is None or token.user_id != admin.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Token not found")
     token.revoked = True
+    # The token row stays (revoked, not deleted), so the foreign-key cascade does not
+    # run. Delete the token's push device here, so a revoked phone gets no more pushes.
+    await session.execute(delete(PushDevice).where(PushDevice.api_token_id == token.id))
     await session.commit()
     return MessageOut(detail="Token revoked")
