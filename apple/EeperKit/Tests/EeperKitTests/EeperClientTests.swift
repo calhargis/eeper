@@ -69,6 +69,18 @@ final class EeperClientTests: XCTestCase {
         }
     }
 
+    /// The Apple TV app passes "this Apple TV"; its words on screen must stay as they were.
+    func testMessagesNameTheDevice() {
+        XCTAssertEqual(
+            EeperError.unreachable("timed out").message(device: "this Apple TV"),
+            "Can't reach eeper. Check that Tailscale is connected on this Apple TV. (timed out)"
+        )
+        XCTAssertEqual(
+            EeperError.unreachable("timed out").errorDescription,
+            "Can't reach eeper. Check that Tailscale is connected on this device. (timed out)"
+        )
+    }
+
     func testServerDates() {
         XCTAssertNotNil(parseServerDate("2026-12-12T03:26:54Z"))
         XCTAssertNotNil(parseServerDate("2026-12-12T03:26:54.303950+00:00"))

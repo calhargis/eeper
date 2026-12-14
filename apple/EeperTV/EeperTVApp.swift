@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import AVFoundation
+import EeperKit
 import SwiftUI
 
 @main
 struct EeperTVApp: App {
-    @StateObject private var model = AppModel()
+    @StateObject private var model = AppModel(
+        anchors: bundledAnchors(),
+        defaultHost: Bundle.main.object(forInfoDictionaryKey: "EeperDefaultHost") as? String ?? "",
+        deviceName: "this Apple TV"
+    )
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -34,5 +39,13 @@ struct EeperTVApp: App {
                 }
             }
         }
+    }
+
+    /// eeper's local CA, built into the app (apple/README.md says how to add it).
+    private static func bundledAnchors() -> [SecCertificate] {
+        guard let url = Bundle.main.url(forResource: "eeper-ca", withExtension: "pem"),
+              let pem = try? String(contentsOf: url, encoding: .utf8)
+        else { return [] }
+        return PinnedTrust.certificates(pem: pem)
     }
 }

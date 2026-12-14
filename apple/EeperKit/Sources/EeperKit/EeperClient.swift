@@ -3,7 +3,7 @@
 import Foundation
 import Security
 
-/// What can go wrong talking to eeper, in words a person at the TV can act on.
+/// What can go wrong talking to eeper, in words the person using the app can act on.
 public enum EeperError: Error, Equatable, LocalizedError {
     /// The token is wrong or was revoked.
     case unauthorized
@@ -14,12 +14,15 @@ public enum EeperError: Error, Equatable, LocalizedError {
     /// eeper answered with something that is not what this app expects.
     case badResponse
 
-    public var errorDescription: String? {
+    public var errorDescription: String? { message(device: "this device") }
+
+    /// The message, naming the device the app runs on: "this Apple TV", "this iPhone".
+    public func message(device: String) -> String {
         switch self {
         case .unauthorized:
             "eeper did not accept this token. Create a new one in eeper: Settings, TV access."
         case let .unreachable(detail):
-            "Can't reach eeper. Check that Tailscale is connected on this Apple TV. (\(detail))"
+            "Can't reach eeper. Check that Tailscale is connected on \(device). (\(detail))"
         case let .server(code):
             "eeper returned an error (\(code)). Try again in a moment."
         case .badResponse:

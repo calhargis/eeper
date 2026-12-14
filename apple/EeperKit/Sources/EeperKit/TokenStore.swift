@@ -1,14 +1,25 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 
 import Foundation
 import Security
 
-/// The API token, kept in the keychain rather than in UserDefaults.
-enum Keychain {
-    private static let service = "eeper.tv"
-    private static let account = "api-token"
+/// Where the API token is kept between launches.
+public protocol TokenStore {
+    var token: String? { get nonmutating set }
+}
 
-    static var token: String? {
+/// The API token, kept in the keychain rather than in UserDefaults.
+public struct KeychainTokenStore: TokenStore {
+    let service: String
+    let account = "api-token"
+
+    /// - Parameter service: the keychain item's service name. The default is the Apple TV
+    ///   app's: changing it would sign every installed TV out. Another app passes its own.
+    public init(service: String = "eeper.tv") {
+        self.service = service
+    }
+
+    public var token: String? {
         get {
             let query: [String: Any] = [
                 kSecClass as String: kSecClassGenericPassword,
@@ -23,7 +34,7 @@ enum Keychain {
             else { return nil }
             return String(data: data, encoding: .utf8)
         }
-        set {
+        nonmutating set {
             let match: [String: Any] = [
                 kSecClass as String: kSecClassGenericPassword,
                 kSecAttrService as String: service,

@@ -1,30 +1,36 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 
-import EeperKit
+import Combine
 import Foundation
 import Security
-import SwiftUI
 
 /// The app's state: who we are signed in as, which camera to show, and whether eeper is
 /// streaming it right now.
+///
+/// Shared by the Apple TV and iPhone apps. What differs between them is passed in: the CA,
+/// the default address, where the token is kept, and how messages name the device.
 @MainActor
-final class AppModel: ObservableObject {
-    enum Phase: Equatable {
+public final class AppModel: ObservableObject {
+    public enum Phase: Equatable {
         case starting, setup, main
     }
 
-    @Published private(set) var phase: Phase = .starting
-    @Published private(set) var cameras: [Camera] = []
-    @Published private(set) var selectedCameraID: Int?
-    @Published private(set) var status: StreamingStatus?
-    @Published private(set) var message: String?
-    @Published private(set) var busy = false
+    @Published public private(set) var phase: Phase = .starting
+    @Published public private(set) var cameras: [Camera] = []
+    @Published public private(set) var selectedCameraID: Int?
+    @Published public private(set) var status: StreamingStatus?
+    @Published public private(set) var message: String?
+    @Published public private(set) var busy = false
 
     private var client: EeperClient?
     /// Published because `streamURL` depends on it: a restarted relay has a new port.
     @Published private var proxy: HLSProxy?
+    /// For tests: the running relay.
+    var relayForTesting: HLSProxy? { proxy }
     /// Polls eeper while signed in, or retries a saved sign-in that could not reach eeper.
     private var pollTask: Task<Void, Never>?
+    /// For tests: the polling, to wait for it to end after sign-out.
+    var pollTaskForTesting: Task<Void, Never>? { pollTask }
     /// Changes on every sign-in attempt and on sign-out. Work that finds a different value
     /// after an await was overtaken (by sign-out or a newer attempt) and must not change state.
     private var generation = 0
@@ -32,24 +38,59 @@ final class AppModel: ObservableObject {
     private var restartingRelay = false
 
     /// eeper's local CA, built into the app (apple/README.md says how to add it).
-    let anchors: [SecCertificate] = {
-        guard let url = Bundle.main.url(forResource: "eeper-ca", withExtension: "pem"),
-              let pem = try? String(contentsOf: url, encoding: .utf8)
-        else { return [] }
-        return PinnedTrust.certificates(pem: pem)
-    }()
+    public let anchors: [SecCertificate]
+    private let defaultHost: String
+    private let tokens: TokenStore
+    private let settings: SettingsStore
+    private let deviceName: String
+    private let makeClient: (URL, String) -> EeperClient
 
-    var savedHost: String {
-        UserDefaults.standard.string(forKey: "host")
-            ?? (Bundle.main.object(forInfoDictionaryKey: "EeperDefaultHost") as? String ?? "")
+    /// - Parameters:
+    ///   - anchors: eeper's local CA certificate(s), which the app reads from its bundle.
+    ///   - defaultHost: the address to offer before one was saved (the app's build setting).
+    ///   - tokens: where the token is kept. The default is the Apple TV app's keychain item.
+    ///   - settings: where the address and the chosen camera are kept. The default is
+    ///     UserDefaults, as the Apple TV app has them.
+    ///   - deviceName: how messages name the device, for example "this Apple TV".
+    public convenience init(
+        anchors: [SecCertificate],
+        defaultHost: String = "",
+        tokens: TokenStore = KeychainTokenStore(),
+        settings: SettingsStore = DefaultsSettingsStore(),
+        deviceName: String = "this device"
+    ) {
+        self.init(anchors: anchors, defaultHost: defaultHost, tokens: tokens, settings: settings, deviceName: deviceName) { url, token in
+            EeperClient(baseURL: url, token: token, anchors: anchors)
+        }
     }
 
-    var selectedCamera: Camera? { cameras.first { $0.id == selectedCameraID } }
+    /// For tests: any way to make the client (for example one with a stub URLProtocol).
+    init(
+        anchors: [SecCertificate],
+        defaultHost: String,
+        tokens: TokenStore,
+        settings: SettingsStore,
+        deviceName: String,
+        makeClient: @escaping (URL, String) -> EeperClient
+    ) {
+        self.anchors = anchors
+        self.defaultHost = defaultHost
+        self.tokens = tokens
+        self.settings = settings
+        self.deviceName = deviceName
+        self.makeClient = makeClient
+    }
+
+    public var savedHost: String {
+        settings.host ?? defaultHost
+    }
+
+    public var selectedCamera: Camera? { cameras.first { $0.id == selectedCameraID } }
 
     /// The URL the player should be playing, or nil when it should be stopped. When the
     /// gating state is unknown (no answer yet, or an older eeper), this tries to play: it is
     /// better to try and show "Reconnecting" than to hide a camera that might be live.
-    var streamURL: URL? {
+    public var streamURL: URL? {
         guard let proxy, let id = selectedCameraID else { return nil }
         if status?.pausedForEmptyCrib == true { return nil }
         return proxy.streamURL(cameraID: id)
@@ -58,10 +99,10 @@ final class AppModel: ObservableObject {
     // MARK: sign-in
 
     /// At launch: sign in with the saved token, or show the sign-in screen.
-    func resume() async {
-        guard let host = UserDefaults.standard.string(forKey: "host"),
+    public func resume() async {
+        guard let host = settings.host,
               let url = EeperClient.serverURL(from: host),
-              let token = Keychain.token
+              let token = tokens.token
         else {
             phase = .setup
             return
@@ -69,7 +110,7 @@ final class AppModel: ObservableObject {
         await connect(url: url, token: token, isNewSignIn: false)
     }
 
-    func signIn(host: String, token: String) async {
+    public func signIn(host: String, token: String) async {
         message = nil
         guard !anchors.isEmpty else {
             message = "This build does not include your eeper certificate. See apple/README.md in the eeper repository."
@@ -87,17 +128,17 @@ final class AppModel: ObservableObject {
         await connect(url: url, token: token, isNewSignIn: true)
     }
 
-    func retry() async {
+    public func retry() async {
         await resume()
     }
 
-    func signOut() {
+    public func signOut() {
         generation += 1
         pollTask?.cancel()
         proxy?.stop()
         proxy = nil
         client = nil
-        Keychain.token = nil
+        tokens.token = nil
         cameras = []
         status = nil
         message = nil
@@ -107,7 +148,7 @@ final class AppModel: ObservableObject {
 
     /// The app came to the front. The relay is checked, because the system can take back
     /// the socket of a suspended app without telling it.
-    func becameActive() async {
+    public func becameActive() async {
         guard phase == .main else { return }
         if client == nil {
             await retry()
@@ -121,14 +162,14 @@ final class AppModel: ObservableObject {
         await refreshStatus()
     }
 
-    func select(_ cameraID: Int) {
+    public func select(_ cameraID: Int) {
         selectedCameraID = cameraID
-        UserDefaults.standard.set(cameraID, forKey: "camera")
+        settings.camera = cameraID
     }
 
     /// The camera chosen in the menu when it is in the list, else the one showing, else the first.
     private func pickCamera() {
-        let remembered = UserDefaults.standard.object(forKey: "camera") as? Int
+        let remembered = settings.camera
         let pick: Int?
         if let remembered, cameras.contains(where: { $0.id == remembered }) {
             pick = remembered
@@ -145,13 +186,13 @@ final class AppModel: ObservableObject {
         let attempt = generation
         busy = true
         defer { if attempt == generation { busy = false } }
-        let client = EeperClient(baseURL: url, token: token, anchors: anchors)
+        let client = makeClient(url, token)
         do {
             let cameras = try await client.cameras().filter(\.enabled)
             guard attempt == generation else { return }
             if isNewSignIn {
-                UserDefaults.standard.set(EeperClient.address(of: url), forKey: "host")
-                Keychain.token = token
+                settings.host = EeperClient.address(of: url)
+                tokens.token = token
             }
             let proxy = makeRelay(client)
             try await proxy.start()
@@ -169,12 +210,12 @@ final class AppModel: ObservableObject {
             startPolling()
         } catch EeperError.unauthorized {
             guard attempt == generation else { return }
-            Keychain.token = nil
-            message = EeperError.unauthorized.errorDescription
+            tokens.token = nil
+            message = describe(EeperError.unauthorized)
             phase = .setup
         } catch {
             guard attempt == generation else { return }
-            message = Self.describe(error)
+            message = describe(error)
             // A saved sign-in that cannot reach eeper right now (Tailscale still starting,
             // the Pi rebooting) stays signed in, offers Try again, and retries by itself.
             // With a client already signed in (a failed Try again), its polling goes on.
@@ -218,7 +259,7 @@ final class AppModel: ObservableObject {
             try await proxy.start()
         } catch {
             guard attempt == generation else { return }
-            message = Self.describe(error)
+            message = describe(error)
             return
         }
         guard attempt == generation, self.client === client else {
@@ -231,7 +272,7 @@ final class AppModel: ObservableObject {
     // MARK: gating
 
     /// "Start anyway": stream for 30 minutes although the crib reads empty.
-    func startAnyway() async {
+    public func startAnyway() async {
         guard let client, !busy else { return }
         let attempt = generation
         busy = true
@@ -243,7 +284,7 @@ final class AppModel: ObservableObject {
             message = nil
         } catch {
             guard attempt == generation else { return }
-            message = Self.describe(error)
+            message = describe(error)
         }
     }
 
@@ -277,18 +318,19 @@ final class AppModel: ObservableObject {
         } catch EeperError.unauthorized {
             guard attempt == generation else { return }
             signOut()
-            message = EeperError.unauthorized.errorDescription
+            message = describe(EeperError.unauthorized)
             return
         } catch {
             // Sign-out or a new sign-in cancelled this poll: not an error to show.
             guard attempt == generation, !Task.isCancelled else { return }
-            message = Self.describe(error)
+            message = describe(error)
         }
         // A relay that could not be restarted is tried again on every poll.
         if proxy == nil, self.client === client, attempt == generation { await restartRelay() }
     }
 
-    private static func describe(_ error: Error) -> String {
-        (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+    private func describe(_ error: Error) -> String {
+        if let error = error as? EeperError { return error.message(device: deviceName) }
+        return (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
     }
 }

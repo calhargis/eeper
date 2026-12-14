@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import EeperKit
 import SwiftUI
 
 /// Sign-in: the eeper address and a token from eeper's Settings, TV access.
