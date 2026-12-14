@@ -78,3 +78,9 @@ xcuserdata/
 *.xcuserstate
 apple/EeperKit/.build/
 apple/EeperKit/.swiftpm/
+# The same files where they were before tvos/ became apple/. Git does not move ignored
+# files, so a checkout that built the Apple TV app before the move still has them there.
+tvos/Config/Local.xcconfig
+tvos/EeperTV/Local/
+tvos/EeperKit/.build/
+tvos/EeperKit/.swiftpm/
