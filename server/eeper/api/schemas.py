@@ -322,6 +322,27 @@ class VapidKeyOut(BaseModel):
     public_key: str
 
 
+class PushDeviceIn(BaseModel):
+    """What the iPhone app registers: the device token APNs gave it, as hex."""
+
+    platform: Literal["apns"]
+    # Whole bytes of hex. A token is 32 bytes today, but Apple says the length can grow.
+    device_token: str = Field(pattern=r"^(?:[0-9a-fA-F]{2}){32,100}$")
+    environment: Literal["development", "production"]
+
+    @field_validator("device_token")
+    @classmethod
+    def _lowercase(cls, value: str) -> str:
+        return value.lower()  # one stored form for the same token
+
+
+class PushDeviceOut(BaseModel):
+    """``ready``: the server can deliver to this device. ``not_configured``: the device
+    is stored, but the server has no APNs key, so nothing arrives yet."""
+
+    delivery: Literal["ready", "not_configured"]
+
+
 class NotificationPreferencesOut(BaseModel):
     push_enabled: bool
     quiet_hours_enabled: bool

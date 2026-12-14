@@ -35,13 +35,16 @@ _UNAUTHENTICATED = HTTPException(
 # as the admin who created it, so without this check it could do everything the admin can
 # do outside the admin-only routes: re-enroll the admin's two-factor login, turn off alert
 # push, change push subscriptions. So it is held to reading (GET, HEAD) plus the few writes
-# that watching needs.
+# that watching needs. It may also register and remove its own push device: those two
+# routes change only the row of the calling token.
 VIEW_SCOPE = "view"
 _VIEW_WRITES = (
     ("POST", re.compile(r"/api/v1/streaming/override")),
     ("DELETE", re.compile(r"/api/v1/streaming/override")),
     ("POST", re.compile(r"/api/v1/cameras/\d+/webrtc")),
     ("POST", re.compile(r"/api/v1/audio/webrtc")),
+    ("PUT", re.compile(r"/api/v1/push/device")),
+    ("DELETE", re.compile(r"/api/v1/push/device")),
 )
 _VIEW_ONLY = HTTPException(
     status_code=status.HTTP_403_FORBIDDEN,
@@ -69,7 +72,8 @@ async def get_current_user(
     """Resolve the caller from the access cookie (browser) or a Bearer API token.
 
     Records how the request authenticated on ``request.state`` so guards can
-    apply API-token scoping.
+    apply API-token scoping: the token's scopes, and which token it was
+    (``api_token_id``, ``None`` for a cookie session).
     """
     # 1) Access-token cookie — a full browser session.
     token = request.cookies.get(settings.access_cookie_name)
@@ -84,6 +88,7 @@ async def get_current_user(
                 user = await session.get(User, user_id)
                 if user is not None:
                     request.state.api_token_scopes = None  # cookie session: unrestricted
+                    request.state.api_token_id = None
                     return user
 
     # 2) Bearer API token (integrations) — carries scopes.
@@ -98,6 +103,7 @@ async def get_current_user(
                 if VIEW_SCOPE in scopes and ADMIN_SCOPE not in scopes and not _view_allows(request):
                     raise _VIEW_ONLY
                 request.state.api_token_scopes = scopes
+                request.state.api_token_id = api_token.id
                 return user
 
     raise _UNAUTHENTICATED
