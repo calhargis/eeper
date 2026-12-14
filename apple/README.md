@@ -90,12 +90,13 @@ token in the same Settings card.
 ## Using it
 
 - The camera plays full screen. The label at the top left says **LIVE** only while the
-  picture is actually moving. Otherwise it says **Reconnecting…**, and the app reloads the
-  stream by itself. If you pause the player, it says **Paused**; the app goes back to live
-  when you open it again.
+  picture is really showing. Otherwise it says **Connecting…**, **Reconnecting…** or
+  **No picture**, and the app reloads a stalled stream by itself. If you pause the player,
+  it says **Paused**; the app goes back to live when you open it again.
 - The screensaver does not start while the app shows the camera screen.
 - Picture-in-picture: show the player controls with the remote, then choose the
   picture-in-picture button. The camera keeps playing in a corner while you use other apps.
+  Opening eeper again ends picture-in-picture and shows the camera full screen.
 - The player's menu bar has **Camera** (when there is more than one) and **Sign out**.
 - When eeper has paused the camera because the crib reads empty, the TV says so and offers
   **Start anyway**, for 30 minutes, the same as the web app.
