@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 // Throwaway test certificates, generated once with openssl for these tests only. The
 // private keys are not in the repository. "eeper test CA" signed the leaf for eeper.test,
 // valid 2026-01-01 to 2026-01-31; the tests evaluate at 2026-01-15. "some other CA" is an

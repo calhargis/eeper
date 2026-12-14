@@ -4,13 +4,14 @@ eeper uses a two-license structure. This document is the authoritative statement
 
 ## The structure
 
-| Scope                                                                                                                                                                                         | License           | File                   |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- | ---------------------- |
-| Everything not listed below — the server services (`/server`), insight engine, recorder, deployment tooling (`/deploy`), adapters (`/adapters`), documentation, and the repository as a whole | **AGPL-3.0-only** | `/LICENSE`             |
-| Client library code intended for embedding by third parties: the API client library and reusable PWA components (`/web/src/lib`)                                                              | **MIT**           | `/web/src/lib/LICENSE` |
-| Sensor-node firmware and ESPHome configurations (`/firmware`)                                                                                                                                 | **MIT**           | `/firmware/LICENSE`    |
+| Scope                                                                                                                                                                                                                                                     | License           | File                      |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- | ------------------------- |
+| Everything not listed below — the server services (`/server`), insight engine, recorder, deployment tooling (`/deploy`), adapters (`/adapters`), the Apple app targets (`/apple`, except `/apple/EeperKit`), documentation, and the repository as a whole | **AGPL-3.0-only** | `/LICENSE`                |
+| Client library code intended for embedding by third parties: the API client library and reusable PWA components (`/web/src/lib`)                                                                                                                          | **MIT**           | `/web/src/lib/LICENSE`    |
+| Sensor-node firmware and ESPHome configurations (`/firmware`)                                                                                                                                                                                             | **MIT**           | `/firmware/LICENSE`       |
+| The Swift package the Apple apps share, intended for embedding by third parties: the API client and the local HLS relay (`/apple/EeperKit`)                                                                                                               | **MIT**           | `/apple/EeperKit/LICENSE` |
 
-Source files should carry an `SPDX-License-Identifier` header (`AGPL-3.0-only` or `MIT`) so the applicable license is machine-checkable per file. Adding those headers across the tree and a CI check that enforces their presence and directory-correctness is planned work, not yet in place.
+Source files should carry an `SPDX-License-Identifier` header (`AGPL-3.0-only` or `MIT`) so the applicable license is machine-checkable per file. The Swift files under `/apple` carry them today. Adding those headers across the rest of the tree and a CI check that enforces their presence and directory-correctness is planned work, not yet in place.
 
 ## Why this split
 

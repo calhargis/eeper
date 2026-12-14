@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 import Foundation
 
 /// A camera, as `GET /api/v1/cameras` returns it.
