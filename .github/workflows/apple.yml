@@ -1,13 +1,13 @@
 name: apple
 
-# Apple TV app (tvos/). Path-filtered like firmware.yml — macOS runners are slow,
+# Apple TV app (apple/). Path-filtered like firmware.yml — macOS runners are slow,
 # so this only runs when the app or this workflow changes.
 on:
   pull_request:
-    paths: ['tvos/**', '.github/workflows/apple.yml']
+    paths: ['apple/**', '.github/workflows/apple.yml']
   push:
     branches: [main]
-    paths: ['tvos/**', '.github/workflows/apple.yml']
+    paths: ['apple/**', '.github/workflows/apple.yml']
 
 permissions:
   contents: read
@@ -28,20 +28,20 @@ jobs:
       # into the project file when someone picks a team in the Signing tab.
       - name: No team ID in the project file
         run: |
-          if grep -E 'DEVELOPMENT_TEAM = [A-Z0-9]{10}' tvos/EeperTV.xcodeproj/project.pbxproj; then
-            echo "::error::project.pbxproj has a literal team ID. Set EEPER_DEVELOPMENT_TEAM in tvos/Config/Local.xcconfig instead."
+          if grep -E 'DEVELOPMENT_TEAM = [A-Z0-9]{10}' apple/EeperTV.xcodeproj/project.pbxproj; then
+            echo "::error::project.pbxproj has a literal team ID. Set EEPER_DEVELOPMENT_TEAM in apple/Config/Local.xcconfig instead."
             exit 1
           fi
 
       # EeperKit also builds for macOS, so its tests need no simulator.
       - name: EeperKit tests (macOS)
-        run: swift test --package-path tvos/EeperKit
+        run: swift test --package-path apple/EeperKit
 
       - name: EeperKit build (iOS Simulator)
-        working-directory: tvos/EeperKit
+        working-directory: apple/EeperKit
         run: xcodebuild -scheme EeperKit -destination 'generic/platform=iOS Simulator' build
 
-      # The command from tvos/README.md. Base.xcconfig includes Local.xcconfig only if it
+      # The command from apple/README.md. Base.xcconfig includes Local.xcconfig only if it
       # exists, and the build does not need the CA file, so a clean checkout compiles.
       - name: EeperTV build (tvOS, unsigned)
-        run: xcodebuild -project tvos/EeperTV.xcodeproj -scheme EeperTV -destination 'generic/platform=tvOS' CODE_SIGNING_ALLOWED=NO build
+        run: xcodebuild -project apple/EeperTV.xcodeproj -scheme EeperTV -destination 'generic/platform=tvOS' CODE_SIGNING_ALLOWED=NO build

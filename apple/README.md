@@ -23,7 +23,7 @@ Run these from the repository root.
 1. Copy the local settings file, then edit it:
 
    ```bash
-   cp tvos/Config/Local.xcconfig.example tvos/Config/Local.xcconfig
+   cp apple/Config/Local.xcconfig.example apple/Config/Local.xcconfig
    ```
 
    Set `EEPER_DEVELOPMENT_TEAM` to your team ID, which Xcode shows under Settings, Accounts.
@@ -34,8 +34,8 @@ Run these from the repository root.
 2. Put your eeper install's certificate authority into the app:
 
    ```bash
-   mkdir -p tvos/EeperTV/Local
-   ssh <user>@<eeper-host> 'docker exec eeper-caddy-1 cat /data/caddy/pki/authorities/local/root.crt' > tvos/EeperTV/Local/eeper-ca.pem
+   mkdir -p apple/EeperTV/Local
+   ssh <user>@<eeper-host> 'docker exec eeper-caddy-1 cat /data/caddy/pki/authorities/local/root.crt' > apple/EeperTV/Local/eeper-ca.pem
    ```
 
    eeper signs its HTTPS certificates with its own CA. The app trusts that CA, and only that
@@ -46,7 +46,7 @@ Run these from the repository root.
 ## Install on the Apple TV
 
 1. On the Apple TV, open Settings, Remotes and Devices, Remote App and Devices. Keep it open.
-2. On the Mac, open `tvos/EeperTV.xcodeproj` in Xcode. Open Window, Devices and Simulators,
+2. On the Mac, open `apple/EeperTV.xcodeproj` in Xcode. Open Window, Devices and Simulators,
    select the Apple TV, and pair it with the code it shows.
 3. Select the Apple TV as the run destination, and press Run.
 
@@ -102,11 +102,11 @@ The non-UI code is the `EeperKit` Swift package. It also builds for macOS, so it
 without a tvOS simulator:
 
 ```bash
-cd tvos/EeperKit && swift test
+cd apple/EeperKit && swift test
 ```
 
 Build the app without signing, to check that it compiles:
 
 ```bash
-xcodebuild -project tvos/EeperTV.xcodeproj -scheme EeperTV -destination 'generic/platform=tvOS' CODE_SIGNING_ALLOWED=NO build
+xcodebuild -project apple/EeperTV.xcodeproj -scheme EeperTV -destination 'generic/platform=tvOS' CODE_SIGNING_ALLOWED=NO build
 ```

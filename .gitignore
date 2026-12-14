@@ -69,12 +69,12 @@ fixtures/cache/
 fixtures/library/
 *.egg-info/
 
-# ─── Apple TV app (tvos/) ─────────────────────────────────────────────────
+# ─── Apple apps (apple/) ──────────────────────────────────────────────────
 # Per-machine settings (developer team, eeper address) and the install's own CA
-# (tvos/EeperTV/Local/, also covered by *.pem above) never go in the repository.
-tvos/Config/Local.xcconfig
-tvos/EeperTV/Local/
+# (apple/*/Local/, also covered by *.pem above) never go in the repository.
+apple/Config/Local.xcconfig
+apple/*/Local/
 xcuserdata/
 *.xcuserstate
-tvos/EeperKit/.build/
-tvos/EeperKit/.swiftpm/
+apple/EeperKit/.build/
+apple/EeperKit/.swiftpm/

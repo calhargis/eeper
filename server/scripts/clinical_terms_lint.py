@@ -42,7 +42,7 @@ _PATTERNS = tuple(re.compile(p, re.IGNORECASE) for p in _DENYLIST)
 _MARKER = "clinical-terms-ok"
 
 _EXTS = {".svelte", ".ts", ".js", ".py", ".swift"}
-# SwiftPM build output under tvos/ — generated, not our copy.
+# SwiftPM build output under apple/ — generated, not our copy.
 _SKIP_DIRS = frozenset({".build"})
 # The reviewed safety copy — the ONLY place allowed to name what it disclaims.
 _EXEMPT = frozenset({_ROOT / "server" / "eeper" / "api" / "pulseox_copy.py"})
@@ -55,7 +55,7 @@ def repo_targets() -> list[Path]:
         _ROOT / "web" / "src",
         _ROOT / "server" / "eeper" / "api" / "push_service.py",
         _ROOT / "server" / "eeper" / "api" / "apns_service.py",
-        _ROOT / "tvos",
+        _ROOT / "apple",
     ]
 
 
