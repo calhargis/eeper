@@ -19,7 +19,10 @@ struct MonitorView: View {
             updatePlayback(model.streamURL)
         }
         .onChange(of: model.streamURL) { _, url in updatePlayback(url) }
-        .onChange(of: scenePhase) { _, phase in
+        .onChange(of: scenePhase) { old, phase in
+            // Opened again (Home screen, app switcher) while picture-in-picture runs. Only a
+            // return from the background counts, so starting picture-in-picture does not end it.
+            if old == .background { playback.endPictureInPicture() }
             if phase == .active { playback.resumeLive() }
         }
         .onDisappear {
@@ -52,7 +55,7 @@ struct MonitorView: View {
             }
         } else {
             PlayerView(
-                player: playback.player,
+                playback: playback,
                 cameras: model.cameras,
                 selectedCameraID: model.selectedCameraID,
                 onSelect: { model.select($0) },
@@ -97,6 +100,8 @@ private struct StatusBadge: View {
         case .connecting: "Connecting…"
         case .reconnecting: message == nil ? "Reconnecting…" : "Can't reach eeper"
         case .paused: "Paused"
+        case .pictureInPicture: "Picture in Picture"
+        case .noPicture: "No picture"
         case .idle: "Stopped"
         }
     }
@@ -104,8 +109,8 @@ private struct StatusBadge: View {
     private var color: Color {
         switch state {
         case .live: .green
-        case .connecting, .reconnecting: .orange
-        case .paused, .idle: .gray
+        case .connecting, .reconnecting, .noPicture: .orange
+        case .paused, .pictureInPicture, .idle: .gray
         }
     }
 }
