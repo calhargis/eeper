@@ -1,0 +1,13 @@
+// Copy this file to Local.xcconfig (git ignores that copy) and fill in your values.
+
+// Your Apple developer team ID: Xcode > Settings > Accounts, or developer.apple.com > Membership.
+EEPER_DEVELOPMENT_TEAM = ABCDE12345
+
+// Your eeper address without https://, shown pre-filled on the sign-in screen.
+EEPER_DEFAULT_HOST = eeper.example.ts.net
+
+// Bundle IDs of your own: EEPER_BUNDLE_ID for the Apple TV app, EEPER_IOS_BUNDLE_ID for the
+// iPhone and iPad app. Each bundle ID belongs to one developer team, so unless you are the
+// one who registered the defaults, Xcode says they are not available.
+// EEPER_BUNDLE_ID = com.example.eeper.tv
+// EEPER_IOS_BUNDLE_ID = com.example.eeper

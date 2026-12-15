@@ -1,0 +1,51 @@
+name: apple
+
+# Apple TV and iPhone apps (apple/). Path-filtered like firmware.yml — macOS runners are
+# slow, so this only runs when the apps or this workflow change.
+on:
+  pull_request:
+    paths: ['apple/**', '.github/workflows/apple.yml']
+  push:
+    branches: [main]
+    paths: ['apple/**', '.github/workflows/apple.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Apple (EeperKit tests, iOS + tvOS builds)
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      # The team ID belongs in Config/Local.xcconfig, which git ignores. Xcode writes it
+      # into the project file when someone picks a team in the Signing tab.
+      - name: No team ID in the project file
+        run: |
+          if grep -E 'DEVELOPMENT_TEAM = [A-Z0-9]{10}' apple/Eeper.xcodeproj/project.pbxproj; then
+            echo "::error::project.pbxproj has a literal team ID. Set EEPER_DEVELOPMENT_TEAM in apple/Config/Local.xcconfig instead."
+            exit 1
+          fi
+
+      # The package also builds for macOS, so its tests need no simulator. The EeperUI
+      # tests compare the apps' safety wording and colors with web/src.
+      - name: EeperKit and EeperUI tests (macOS)
+        run: swift test --package-path apple/EeperKit
+
+      - name: EeperKit build (iOS Simulator)
+        working-directory: apple/EeperKit
+        run: xcodebuild -scheme EeperKit -destination 'generic/platform=iOS Simulator' build
+
+      # The command from apple/README.md. Base.xcconfig includes Local.xcconfig only if it
+      # exists, and the build does not need the CA file, so a clean checkout compiles.
+      - name: EeperTV build (tvOS, unsigned)
+        run: xcodebuild -project apple/Eeper.xcodeproj -scheme EeperTV -destination 'generic/platform=tvOS' CODE_SIGNING_ALLOWED=NO build
+
+      - name: EeperPhone build (iOS Simulator, unsigned)
+        run: xcodebuild -project apple/Eeper.xcodeproj -scheme EeperPhone -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build

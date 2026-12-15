@@ -30,7 +30,7 @@ We use the [Developer Certificate of Origin v1.1](https://developercertificate.o
 git commit -s -m "feat(insight): add radar presence extractor"
 ```
 
-which appends `Signed-off-by: Your Name <you@example.com>`. Please sign off every commit (CI enforcement of this is planned, not yet in place). By signing off, your contribution is accepted under the license of the directory it touches (see LICENSING.md): AGPL-3.0-only for the core, MIT for `/web/src/lib` and `/firmware`. Do not copy GPL/AGPL code into the MIT directories; when adapting compatibly-licensed prior art into the core, preserve notices and note the provenance in the PR.
+which appends `Signed-off-by: Your Name <you@example.com>`. Please sign off every commit (CI enforcement of this is planned, not yet in place). By signing off, your contribution is accepted under the license of the directory it touches (see LICENSING.md): AGPL-3.0-only for the core, MIT for `/web/src/lib`, `/firmware` and `/apple/EeperKit`. Do not copy GPL/AGPL code into the MIT directories; when adapting compatibly-licensed prior art into the core, preserve notices and note the provenance in the PR.
 
 ## Conventions
 

@@ -1,0 +1,392 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		EE0000000000000000000101 /* EeperKit in Frameworks */ = {isa = PBXBuildFile; productRef = EE0000000000000000000301 /* EeperKit */; };
+		EE0000000000000000000102 /* EeperKit in Frameworks */ = {isa = PBXBuildFile; productRef = EE0000000000000000000302 /* EeperKit */; };
+		EE0000000000000000000103 /* EeperUI in Frameworks */ = {isa = PBXBuildFile; productRef = EE0000000000000000000303 /* EeperUI */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		EE0000000000000000000201 /* eeper.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = eeper.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		EE0000000000000000000202 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
+		EE0000000000000000000203 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		EE0000000000000000000204 /* EeperKit */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = EeperKit; sourceTree = "<group>"; };
+		EE0000000000000000000205 /* EeperPhone.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = EeperPhone.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		EE0000000000000000000206 /* Phone.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Phone.xcconfig; sourceTree = "<group>"; };
+		EE0000000000000000000207 /* Phone-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Phone-Info.plist"; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		EE0000000000000000000401 /* EeperTV */ = {isa = PBXFileSystemSynchronizedRootGroup; path = EeperTV; sourceTree = "<group>"; };
+		EE0000000000000000000402 /* EeperPhone */ = {isa = PBXFileSystemSynchronizedRootGroup; path = EeperPhone; sourceTree = "<group>"; };
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		EE0000000000000000000501 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EE0000000000000000000101 /* EeperKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		EE0000000000000000000502 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EE0000000000000000000102 /* EeperKit in Frameworks */,
+				EE0000000000000000000103 /* EeperUI in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		EE0000000000000000000601 = {
+			isa = PBXGroup;
+			children = (
+				EE0000000000000000000401 /* EeperTV */,
+				EE0000000000000000000402 /* EeperPhone */,
+				EE0000000000000000000204 /* EeperKit */,
+				EE0000000000000000000602 /* Config */,
+				EE0000000000000000000603 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		EE0000000000000000000602 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				EE0000000000000000000202 /* Base.xcconfig */,
+				EE0000000000000000000203 /* Info.plist */,
+				EE0000000000000000000206 /* Phone.xcconfig */,
+				EE0000000000000000000207 /* Phone-Info.plist */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		EE0000000000000000000603 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				EE0000000000000000000201 /* eeper.app */,
+				EE0000000000000000000205 /* EeperPhone.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		EE0000000000000000000701 /* EeperTV */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = EE0000000000000000000901 /* Build configuration list for PBXNativeTarget "EeperTV" */;
+			buildPhases = (
+				EE0000000000000000000702 /* Sources */,
+				EE0000000000000000000501 /* Frameworks */,
+				EE0000000000000000000703 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				EE0000000000000000000401 /* EeperTV */,
+			);
+			name = EeperTV;
+			packageProductDependencies = (
+				EE0000000000000000000301 /* EeperKit */,
+			);
+			productName = EeperTV;
+			productReference = EE0000000000000000000201 /* eeper.app */;
+			productType = "com.apple.product-type.application";
+		};
+		EE0000000000000000000711 /* EeperPhone */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = EE0000000000000000000903 /* Build configuration list for PBXNativeTarget "EeperPhone" */;
+			buildPhases = (
+				EE0000000000000000000712 /* Sources */,
+				EE0000000000000000000502 /* Frameworks */,
+				EE0000000000000000000713 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				EE0000000000000000000402 /* EeperPhone */,
+			);
+			name = EeperPhone;
+			packageProductDependencies = (
+				EE0000000000000000000302 /* EeperKit */,
+				EE0000000000000000000303 /* EeperUI */,
+			);
+			productName = EeperPhone;
+			productReference = EE0000000000000000000205 /* EeperPhone.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		EE0000000000000000000801 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2700;
+				LastUpgradeCheck = 2700;
+				TargetAttributes = {
+					EE0000000000000000000701 = {
+						CreatedOnToolsVersion = 27.0;
+					};
+					EE0000000000000000000711 = {
+						CreatedOnToolsVersion = 27.0;
+					};
+				};
+			};
+			buildConfigurationList = EE0000000000000000000902 /* Build configuration list for PBXProject "Eeper" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = EE0000000000000000000601;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				EE0000000000000000000A01 /* XCLocalSwiftPackageReference "EeperKit" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = EE0000000000000000000603 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				EE0000000000000000000701 /* EeperTV */,
+				EE0000000000000000000711 /* EeperPhone */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		EE0000000000000000000703 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		EE0000000000000000000713 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		EE0000000000000000000702 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		EE0000000000000000000712 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		EE0000000000000000000B01 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = appletvos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				TVOS_DEPLOYMENT_TARGET = 17.0;
+			};
+			name = Debug;
+		};
+		EE0000000000000000000B02 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				SDKROOT = appletvos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				TVOS_DEPLOYMENT_TARGET = 17.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		EE0000000000000000000B03 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = EE0000000000000000000202 /* Base.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = eeper;
+				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_NAME = eeper;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 3;
+			};
+			name = Debug;
+		};
+		EE0000000000000000000B04 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = EE0000000000000000000202 /* Base.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = eeper;
+				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_NAME = eeper;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 3;
+			};
+			name = Release;
+		};
+		EE0000000000000000000B05 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = EE0000000000000000000206 /* Phone.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/Phone-Info.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		EE0000000000000000000B06 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = EE0000000000000000000206 /* Phone.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/Phone-Info.plist";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		EE0000000000000000000901 /* Build configuration list for PBXNativeTarget "EeperTV" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				EE0000000000000000000B03 /* Debug */,
+				EE0000000000000000000B04 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		EE0000000000000000000902 /* Build configuration list for PBXProject "Eeper" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				EE0000000000000000000B01 /* Debug */,
+				EE0000000000000000000B02 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		EE0000000000000000000903 /* Build configuration list for PBXNativeTarget "EeperPhone" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				EE0000000000000000000B05 /* Debug */,
+				EE0000000000000000000B06 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		EE0000000000000000000A01 /* XCLocalSwiftPackageReference "EeperKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = EeperKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		EE0000000000000000000301 /* EeperKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = EeperKit;
+		};
+		EE0000000000000000000302 /* EeperKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = EeperKit;
+		};
+		EE0000000000000000000303 /* EeperUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = EeperUI;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = EE0000000000000000000801 /* Project object */;
+}
