@@ -57,6 +57,16 @@ services:
       EEPER_VAPID_PUBLIC_KEY: ${EEPER_VAPID_PUBLIC_KEY:-}
       EEPER_VAPID_PRIVATE_KEY: ${EEPER_VAPID_PRIVATE_KEY:-}
       EEPER_VAPID_SUBJECT: ${EEPER_VAPID_SUBJECT:-mailto:admin@localhost}
+      # iPhone nudges through APNs are OPTIONAL and OFF by default: with these empty, the
+      # api never calls Apple for a phone. To turn them on, a household sets all four in
+      # deploy/.env, from its own Apple developer account: the full path ON THE HOST of
+      # its signing key (.p8), the id of that key, the team id, and the topic (the bundle
+      # id of the app). The key file is mounted read-only below, so inside the container
+      # the path is always /run/apns/key.p8. See docs/install.md.
+      EEPER_APNS_KEY_PATH: ${EEPER_APNS_KEY_PATH:+/run/apns/key.p8}
+      EEPER_APNS_KEY_ID: ${EEPER_APNS_KEY_ID:-}
+      EEPER_APNS_TEAM_ID: ${EEPER_APNS_TEAM_ID:-}
+      EEPER_APNS_TOPIC: ${EEPER_APNS_TOPIC:-}
       # Hardened MQTT bus (M3.1): the api provisions per-device credentials + ingests
       # sensor readings as eeper-api over TLS. If the broker isn't running (a core-only
       # bring-up without the mqtt broker), the ingestor retries harmlessly and pairing
@@ -87,6 +97,15 @@ services:
     volumes:
       - media-data:/media
       - ./mosquitto/certs/mqtt-ca.crt:/run/mqtt/mqtt-ca.crt:ro
+      # The APNs signing key, read-only. With no EEPER_APNS_KEY_PATH this mounts the empty
+      # /dev/null, and the api never opens it. The long form is used so that a path that
+      # does not start with / is a path from this folder, not the name of a volume.
+      - type: bind
+        source: ${EEPER_APNS_KEY_PATH:-/dev/null}
+        target: /run/apns/key.p8
+        read_only: true
+        bind:
+          create_host_path: true
     networks: [edge, internal]
     depends_on:
       db:

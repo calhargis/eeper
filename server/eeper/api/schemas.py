@@ -338,7 +338,8 @@ class PushDeviceIn(BaseModel):
 
 class PushDeviceOut(BaseModel):
     """``ready``: the server can deliver to this device. ``not_configured``: the device
-    is stored, but the server has no APNs key, so nothing arrives yet."""
+    is stored, but APNs is not set up on the server (the key path, the key id, the team
+    id and the topic), so nothing arrives yet."""
 
     delivery: Literal["ready", "not_configured"]
 

@@ -74,11 +74,22 @@ async def test_view_token_registers_and_then_replaces_its_device(api: Harness) -
         assert (replaced.device_token, replaced.environment) == (TOKEN_B, "production")
 
 
-async def test_delivery_is_ready_when_an_apns_key_is_set(api: Harness) -> None:
+async def test_delivery_is_ready_only_when_apns_is_fully_configured(api: Harness) -> None:
     await _first_boot(api)
     _, h = await _view_token(api)
-    api.settings.apns_key_path = "/run/secrets/apns.p8"
     async with api.fresh() as phone:
+        # A key path alone is not enough: the key id, the team id and the topic too.
+        api.settings.apns_key_path = "/run/secrets/apns.p8"
+        r = await phone.put(URL, headers=h, json=_body())
+        assert r.status_code == 200, r.text
+        assert r.json() == {"delivery": "not_configured"}
+
+        api.settings.apns_key_id = "ABC123DEFG"
+        api.settings.apns_team_id = "TEAM123456"
+        r = await phone.put(URL, headers=h, json=_body())
+        assert r.json() == {"delivery": "not_configured"}
+
+        api.settings.apns_topic = "com.example.eeper"
         r = await phone.put(URL, headers=h, json=_body())
         assert r.status_code == 200, r.text
         assert r.json() == {"delivery": "ready"}

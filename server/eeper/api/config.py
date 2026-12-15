@@ -140,10 +140,15 @@ class Settings(BaseSettings):
     vapid_private_key: str = ""
     vapid_subject: str = "mailto:admin@eeper.local"
 
-    # APNs (push to the iPhone app). Path to the APNs signing key (.p8). Empty means the
-    # server cannot deliver to a phone, and PUT /push/device answers "not_configured".
-    # Nothing reads the key yet: the APNs sender comes later.
+    # APNs (push to the iPhone app). Optional, off by default. The household uses its own
+    # Apple developer account: the path to the signing key (.p8), the id of that key, the
+    # team id, and the topic (the bundle id of the app). An empty key path turns APNs off.
+    # Until all four are set the server cannot deliver to a phone, and PUT /push/device
+    # answers "not_configured".
     apns_key_path: str = ""
+    apns_key_id: str = ""
+    apns_team_id: str = ""
+    apns_topic: str = ""
 
     # Insight engine (M2.3) — audio nudges.
     # Sound level is eeper's v1 audio nudge (a classic audio-monitor heuristic):

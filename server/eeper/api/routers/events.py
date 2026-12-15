@@ -21,6 +21,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from eeper.api import apns_service
 from eeper.api.config import Settings, get_settings
 from eeper.api.db import get_sessionmaker
 from eeper.api.dependencies import CurrentUser, SessionDep, SettingsDep
@@ -279,8 +280,10 @@ async def register_push_device(
         )
     )
     await session.commit()
-    # There is no APNs sender yet, so this says only whether a signing key is set.
-    return PushDeviceOut(delivery="ready" if settings.apns_key_path else "not_configured")
+    # "ready" says the four APNs settings are set. It does not ask Apple.
+    return PushDeviceOut(
+        delivery="ready" if apns_service.is_configured(settings) else "not_configured"
+    )
 
 
 @router.delete("/push/device", status_code=status.HTTP_204_NO_CONTENT)

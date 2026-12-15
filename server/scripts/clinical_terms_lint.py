@@ -51,6 +51,7 @@ def repo_targets() -> list[Path]:
     return [
         _ROOT / "web" / "src",
         _ROOT / "server" / "eeper" / "api" / "push_service.py",
+        _ROOT / "server" / "eeper" / "api" / "apns_service.py",
     ]
 
 
